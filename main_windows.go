@@ -15,6 +15,11 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 {
+		if err := pair(os.Args[1]); err != nil {
+			log.Fatal(err)
+		}
+	}
 	home := os.Getenv("CODEX_HOME")
 	if home == "" {
 		u, err := os.UserHomeDir()
@@ -51,6 +56,7 @@ func main() {
 		defer mu.Unlock()
 		if time.Since(updated) > 5*time.Second {
 			cache = scan(home, time.Now())
+			publish(&cache)
 			updated = time.Now()
 		}
 		page.Execute(w, cache)

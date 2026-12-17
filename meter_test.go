@@ -31,7 +31,7 @@ func TestMonth(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "sessions", "test.jsonl"), []byte(log.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	r := scan(dir, now.Add(time.Hour))
+	r := scanFrom(dir, now.Add(-12*time.Hour), now.Add(time.Hour))
 	if r.Tokens != 700 || r.Pairs != 3 || r.Points != 5 || !r.Mixed || r.Used != 27 {
 		t.Fatalf("%+v", r)
 	}
@@ -48,7 +48,7 @@ func TestMonth(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if z := scan(dir, now.Add(time.Hour)); z.Tokens != r.Tokens || z.Points != r.Points || z.Skipped != 0 {
+	if z := scanFrom(dir, now.Add(-12*time.Hour), now.Add(time.Hour)); z.Tokens != r.Tokens || z.Points != r.Points || z.Skipped != 0 {
 		t.Fatal(z)
 	}
 }
@@ -67,5 +67,17 @@ func TestStaleSnapshot(t *testing.T) {
 	}
 	if got := summarize(a, now).Points; got != 2 {
 		t.Fatal(got)
+	}
+}
+
+func TestSharedStepsAcrossMonth(t *testing.T) {
+	now := time.Date(2027, 1, 1, 0, 1, 0, 0, zone)
+	var a []sample
+	for i, v := range []float64{1, 3, 4, 6} {
+		a = append(a, sample{now.Add(time.Duration(i-3) * time.Minute), 30, "prolite", window{&v, 10080, now.Unix() + 3600}})
+	}
+	r := summarize(a, now)
+	if r.Week != 5 || r.Points != 3 || r.Tokens != 60 || len(r.Data.Rows) != 2 || len(r.Data.Rows[1].Steps) != 3 {
+		t.Fatalf("%+v", r)
 	}
 }

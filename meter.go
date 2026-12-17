@@ -50,6 +50,11 @@ type day struct {
 	Pairs  int
 }
 type report struct {
+	Data                               summary
+	Week                               float64
+	WeekPairs                          int
+	Sync                               string
+	Start                              string
 	Month, Updated, Stamp, Reset, Plan string
 	Days                               []day
 	Tokens                             int64
@@ -97,8 +102,17 @@ func read(r io.Reader, start, now time.Time) (out []sample, bad int) {
 func summarize(a []sample, now time.Time) report {
 	sort.SliceStable(a, func(i, j int) bool { return a[i].at.Before(a[j].at) })
 	r := report{Month: now.Format("2006 年 01 月"), Updated: now.Format("01-02 15:04")}
+	r.Data.Rows = []row{}
+	month := now.Format("2006-01")
+	r.Start = month + "-01"
+	if r.Start < since {
+		r.Start = since
+	}
 	for _, s := range a {
 		if s.w.Used != nil {
+			r.Data.Reset = s.w.Reset
+			r.Data.Stamp = s.at.Unix()
+			r.Data.Used = *s.w.Used
 			r.Plan = s.plan
 			r.Used = *s.w.Used
 			r.Stamp = s.at.Format("01-02 15:04")
@@ -119,21 +133,42 @@ func summarize(a []sample, now time.Time) report {
 			peak = *s.w.Used
 		}
 		if s.count > 0 {
+			ymd := s.at.Format("2006-01-02")
+			inMonth := ymd[:7] == month
 			date := s.at.Format("01-02")
-			i := len(r.Days) - 1
-			if i < 0 || r.Days[i].Date != date {
-				r.Days = append(r.Days, day{Date: date})
-				i++
+			var d day
+			if inMonth {
+				i := len(r.Days) - 1
+				if i < 0 || r.Days[i].Date != date {
+					r.Days = append(r.Days, day{Date: date})
+					i++
+				}
+				d = r.Days[i]
+				d.Tokens += s.count
+				r.Tokens += s.count
+				r.Days[i] = d
 			}
-			d := &r.Days[i]
-			d.Tokens += s.count
-			r.Tokens += s.count
 			if sameWindow && s.at.Sub(prev.at) <= 2*time.Minute && *s.w.Used >= peak {
 				delta := *s.w.Used - peak
-				d.Points += delta
-				r.Points += delta
-				r.Pairs++
-				d.Pairs++
+				if math.Abs(float64(s.w.Reset-r.Data.Reset)) <= 5 && r.Data.Reset > now.Unix() {
+					r.Week += delta
+					r.WeekPairs++
+				}
+				n := len(r.Data.Rows)
+				if n == 0 || r.Data.Rows[n-1].Day != ymd || math.Abs(float64(r.Data.Rows[n-1].Reset-s.w.Reset)) > 5 {
+					r.Data.Rows = append(r.Data.Rows, row{ymd, s.w.Reset, []int{}})
+					n++
+				}
+				for point := int(peak) + 1; point <= int(*s.w.Used); point++ {
+					r.Data.Rows[n-1].Steps = append(r.Data.Rows[n-1].Steps, point)
+				}
+				if inMonth {
+					d.Points += delta
+					r.Points += delta
+					r.Pairs++
+					d.Pairs++
+					r.Days[len(r.Days)-1] = d
+				}
 			}
 		}
 		if !other && s.w.Used != nil {
@@ -147,7 +182,19 @@ func summarize(a []sample, now time.Time) report {
 	return r
 }
 func scan(home string, now time.Time) report {
-	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	now = now.In(zone)
+	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, zone)
+	week := now.AddDate(0, 0, -7)
+	if week.Before(start) {
+		start = week
+	}
+	limit, _ := time.ParseInLocation("2006-01-02", since, zone)
+	if start.Before(limit) {
+		start = limit
+	}
+	return scanFrom(home, start, now)
+}
+func scanFrom(home string, start, now time.Time) report {
 	var a []sample
 	bad := 0
 	for _, dir := range []string{"sessions", "archived_sessions"} {

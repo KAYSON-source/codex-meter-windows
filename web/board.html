@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Codex Meter · 三人用量</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#163934;background:#f4f7f5;font:15px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header,main{max-width:1030px;margin:auto;padding:0 30px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{height:82px;border-bottom:1px solid #cadad4}b{font-size:19px}i{background:#174f45;color:#a5e6b9;padding:6px 9px;border-radius:9px;font:bold 17px monospace;margin-right:10px}button,label,input{font:inherit;cursor:pointer;color:inherit}button,input{background:white;border:1px solid #c8d6d2;padding:7px 13px;border-radius:8px}button:hover{background:#e3eee8}h1{margin:36px 0 20px;font-size:31px;letter-spacing:-1px}small,p,footer{color:#526c66;font-size:14px}#gate{max-width:450px;margin:12vh auto;text-align:center}#gate label{display:inline-block;background:#145848;color:white;padding:13px 24px;border-radius:10px;margin:15px 0}#gate input{position:absolute;opacity:0;width:1px}#gate label:focus-within{outline:3px solid #4c9887}section{border-top:1px solid #cedbd7;padding:24px 0;display:grid;grid-template-columns:1fr 1.25fr 1.25fr;gap:42px;align-items:center}strong{font-size:30px;letter-spacing:-1px;display:block}article{background:#103f39;color:#fff;border-radius:20px;padding:24px 30px;margin:12px 0 28px;display:flex;gap:35px;align-items:center}article small{color:#c6e3d9}article strong{font-size:44px;color:#b8f3c6}article div:last-child{flex:1}progress{width:100%;height:12px;accent-color:var(--color,#75ce94)}.badge{display:inline-block;width:12px;height:12px;background:var(--color);border-radius:50%;margin-right:9px}footer{margin-bottom:35px;border-top:1px solid #c8d6d2;padding-top:18px}#error{color:#933921}#status{font-size:13px}#refresh{margin-left:6px}#who{color:#297061}input[type=date]{max-width:165px}summary{cursor:pointer} [hidden]{display:none!important}
+@media(max-width:690px){header,main{padding:0 18px}header{height:68px}b{font-size:17px}section{gap:12px;grid-template-columns:1fr 1fr;padding:17px 0}section div:first-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between}article{padding:20px;display:block}article strong{font-size:34px}strong{font-size:25px}small,p{font-size:13px}h1{margin:22px 0 4px;font-size:26px}#status{display:none}button{padding:6px 9px}}
+</style>
+<header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
+<main><div id="gate"><h1>三人用量看板</h1><p>选择自己的配对文件，查看三台设备的周、月用量。<br>看板只使用文件里的只读凭证。</p><label>选择 .meter 文件<input id="file" type="file"></label><p>配对文件请单独保管，不要发到群里。</p></div>
+<p id="error" role="alert"></p>
+<div id="board" hidden>
+<div class="line"><h1>三人用量</h1><label>统计起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"></label></div>
+<p id="range"></p><article id="account"></article><div id="rows"></div>
+<footer><div id="note"></div>
+<details><summary>这些百分比怎么算？</summary><p>本周按账号最近一次记录的七天额度窗口计算。本月从所选日期与当月 1 日中较晚的一天开始，按整月天数折算。比如 30 天的月份中，累计用掉 60 个周额度百分点，约占整月 14%。修改日期只影响当前浏览器。</p><p>只统计本机 Codex 活跃期间观察到的整百分点。多个设备观察到同一周的同一个百分点时平均分配。网页聊天、长任务、缺失快照和并发都会带来误差。未同步不代表用量为零。仅供参考，请勿据此结算。</p></details>
+<p>韩国时间 · 配对的应用运行时约每 5 分钟同步一次 · 页面每分钟更新</p></footer></div></main>
+<script type="module">
+const el=id=>document.getElementById(id),date=t=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(5,16).replace('T',' ')
+const pct=x=>x==null?'—':Number(x.toFixed(2))+'%'
+const colors=['#15765a','#3467b7','#ab581e']
+let data,view=sessionStorage.view,slot=Number(sessionStorage.slot)
+function compute(devices,now,start){
+ const month=date(now).slice(0,7),days=new Date(Date.parse(month+'-01')+32*86400000);days.setUTCDate(0)
+ const latest=devices.filter(Boolean).sort((a,b)=>b.stamp-a.stamp)[0]
+ const active=latest?.reset>now/1000?latest:null
+ const groups=[],out=devices.map(()=>({w:null,m:null}))
+ devices.forEach((device,i)=>device?.rows.forEach(({day,reset,steps})=>{
+  if(day<start)return
+  const week=active&&Math.abs(reset-active.reset)<=5,monthly=day.startsWith(month)
+  if(!week&&!monthly)return
+  if(week)out[i].w??=0
+  if(monthly)out[i].m??=0
+  let group=groups.find(g=>Math.abs(g.reset-reset)<=5)
+  if(!group){group={reset,points:new Map};groups.push(group)}
+  for(const n of steps){
+   if(!group.points.has(n))group.points.set(n,new Map)
+   group.points.get(n).set(i,{week,monthly})
+  }
+ }))
+ let overlap=0
+ for(const group of groups)for(const holders of group.points.values()){
+  if(holders.size>1)overlap++
+  for(const [i,v] of holders){
+   if(v.week)out[i].w+=1/holders.size
+   if(v.monthly)out[i].m+=7/days.getUTCDate()/holders.size
+  }
+ }
+ return {out,overlap,active}
+}
+function render(){
+ const {devices,now}=data,today=date(now)
+ el('start').max=today
+ if(!el('start').value||!el('start').validity.valid)el('start').value='2026-12-17'
+ const start=el('start').value,{out,overlap,active}=compute(devices,now,start)
+ el('range').textContent=devices.filter(Boolean).length+' / 3 台已接入　·　月统计从 '+[start,today.slice(0,7)+'-01'].sort()[1]+' 起'
+ el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，包含其他设备和网页用量</small>':'等待本周的账号快照')+'</div>'
+ const stat=(title,v)=>'<div><small>'+title+'</small><strong>'+pct(v)+'</strong><progress max="100" value="'+(v||0)+'"></progress></div>'
+ el('rows').innerHTML=out.map(({w,m},i)=>'<section style="--color:'+colors[i]+'"><div><b><span class="badge"></span>设备 '+'ABC'[i]+(slot===i+1?' · 我':'')+'</b><small style="display:block">'+(devices[i]?time(devices[i].at)+' 同步':'未同步')+'</small></div>'+stat('占本周额度',w)+stat('占本月额度',m)+'</section>').join('')
+ el('note').textContent='设备占比为估算值。'+(overlap?'已均分 '+overlap+' 个重叠百分点。':'')+' 横线表示尚无可比较的记录。'
+ el('status').textContent=time(now)+' 更新'
+ el('board').hidden=el('tools').hidden=false;el('gate').hidden=true
+}
+async function refresh(){
+ if(!view)return
+ try{
+ const res=await fetch('/api/report',{headers:{Authorization:'Bearer '+view}})
+ if(!res.ok)throw Error()
+ data=await res.json();render();sessionStorage.view=view;sessionStorage.slot=slot;el('error').textContent=''
+ }catch{el('error').textContent='更新失败，请检查网络和配对文件。'}
+}
+el('file').onchange=async e=>{
+ try{const f=e.target.files[0];if(!f||f.size>1024)throw Error()
+ const p=JSON.parse(await f.text());if(!p.View)throw Error();view=p.View;slot=p.Slot;await refresh()
+ }catch{el('error').textContent='请选择有效的配对文件。'}e.target.value=''
+}
+el('exit').onclick=()=>{sessionStorage.clear();location.reload()}
+el('refresh').onclick=refresh;el('start').onchange=render;refresh();setInterval(refresh,60000)
+</script></html>
