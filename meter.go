@@ -55,7 +55,7 @@ type sample struct {
 }
 type totals struct {
 	Fresh, Cached, Output, Reason, Unknown, Assumed, Fast, Tokens int64
-	Weight                                                        float64
+	Weight, Credits                                               float64
 }
 type day struct {
 	Date string
@@ -67,7 +67,7 @@ type report struct {
 	Data                                                              summary
 	Days                                                              []day
 	totals
-	Used, Week                         float64
+	Used, Week, WeekCredits            float64
 	Skipped                            int
 	Mixed                              bool
 	PersonalWeek, PersonalMonth, Check string
@@ -98,27 +98,46 @@ func (s sample) weight() (v totals) {
 		v.Unknown = s.count
 		return
 	}
-	mult := 1.
-	switch s.speed {
+	// Credits and the subscription use distinct bases. Keep the account
+	// snapshots untouched. See https://learn.chatgpt.com/docs/pricing
+	base := (float64(v.Fresh)*price[0] + float64(v.Cached)*price[1] + float64(v.Output)*price[2]) / 1e6
+	creditSpeed, planSpeed := 1., 1.
+	switch strings.ToLower(s.speed) {
 	case "fast", "priority":
-		mult = 2
+		creditSpeed, planSpeed = 2, 2
+		switch s.model {
+		case "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna":
+			planSpeed = 2.5
+		}
 		v.Fast = 1
 	case "ultrafast":
 		switch s.model {
 		case "gpt-6.2-astra", "gpt-6.2-sol":
-			mult = 6
+			creditSpeed, planSpeed = 6, 6
+			if s.at.Before(time.Date(2027, 3, 1, 8, 0, 0, 0, time.UTC)) {
+				creditSpeed = 3
+			}
 		case "gpt-6-astra", "gpt-6.1-sol":
-			mult = 8
+			creditSpeed, planSpeed = 6, 8
 		default:
 			v.Unknown = s.count
 			return
 		}
 		v.Fast = 1
 	case "default", "standard":
-	default:
+	case "":
 		v.Assumed = 1
+	default:
+		v.Unknown = s.count
+		return
 	}
-	v.Weight = mult * (float64(v.Fresh)*price[0] + float64(v.Cached)*price[1] + float64(v.Output)*price[2]) / 1e6
+	v.Credits = base * creditSpeed
+	v.Weight = base * planSpeed
+	// Approximation from relative included usage, not an official token price.
+	if s.model == "gpt-6.3-astra" && (s.plan == "plus" || strings.HasPrefix(s.plan, "pro")) {
+		v.Weight /= 3
+	}
+
 	return
 }
 func (t *totals) add(v totals) {
@@ -129,6 +148,7 @@ func (t *totals) add(v totals) {
 	t.Unknown += v.Unknown
 	t.Tokens += v.Tokens
 	t.Weight += v.Weight
+	t.Credits += v.Credits
 	t.Assumed += v.Assumed
 	t.Fast += v.Fast
 }
@@ -200,7 +220,7 @@ func summarize(a []sample, now time.Time) report {
 	sort.SliceStable(a, func(i, j int) bool { return a[i].at.Before(a[j].at) })
 	r := report{Month: now.Format("2006 年 01 月"), Updated: now.Format("01-02 15:04")}
 	r.Models = map[string]*totals{}
-	r.Data.Version = 5
+	r.Data.Version = 6
 	month := now.Format("2006-01")
 	r.Start = max(month+"-01", since)
 	r.PersonalWeek = "—"
@@ -256,13 +276,18 @@ func summarize(a []sample, now time.Time) report {
 		if s.count <= 0 {
 			continue
 		}
+		if s.plan == "" {
+			s.plan = r.Plan
+		}
 		v := s.weight()
 		b.Weight += v.Weight
+		b.Credits += v.Credits
 		if v.Unknown > 0 {
 			b.Unknown = true
 		}
 		if absReset(s.w.Reset, r.Data.Reset) <= 5 && r.Data.Reset > now.Unix() {
 			r.Week += v.Weight
+			r.WeekCredits += v.Credits
 		}
 		if s.at.Format("2006-01") != month {
 			continue
@@ -283,6 +308,7 @@ func summarize(a []sample, now time.Time) report {
 	}
 	for i := range r.Data.Bins {
 		b := &r.Data.Bins[i]
+		b.Credits = math.Round(b.Credits*1e6) / 1e6
 		b.Weight = math.Round(b.Weight*1e6) / 1e6
 	}
 	sort.Slice(r.Days, func(i, j int) bool { return r.Days[i].Date > r.Days[j].Date })

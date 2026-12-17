@@ -16,7 +16,7 @@ export default {async fetch(req,env){
  const slot=keys.findIndex(k=>key==='Bearer '+k)
  if(slot<0)return reply({},401)
  if(path==='/api/report'&&req.method==='GET'&&slot===0){
-  const devices=await Promise.all([1,2,3].map(i=>env.DATA.get('v5-device'+i,'json')))
+  const devices=await Promise.all([1,2,3].map(i=>env.DATA.get('v6-device'+i,'json')))
   const now=Date.now()
   const start=new URL(req.url).searchParams.get('start')||'2026-12-17'
   if(!/^20[0-9][0-9]-\d\d-\d\d$/.test(start)||start<'2026-12-17')return reply({},400)
@@ -26,7 +26,7 @@ export default {async fetch(req,env){
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=2097152))return reply({},413)
   let record
   try{record=clean(await req.json(),Date.now())}catch{return reply({},400)}
-  await env.DATA.put('v5-device'+slot,JSON.stringify(record),{expirationTtl:3888000})
+  await env.DATA.put('v6-device'+slot,JSON.stringify(record),{expirationTtl:3888000})
   return reply({slot})
  }
  return reply({},403)

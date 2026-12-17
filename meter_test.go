@@ -60,12 +60,12 @@ func TestEmpty(t *testing.T) {
 }
 
 func TestWeights(t *testing.T) {
-	s := sample{count: 1200, model: "gpt-6.3-astra", usage: tokens{Total: 1200, Input: 1000, Cached: 900, Output: 200, Reason: 150}}
-	if v := s.weight(); v.Weight != 0.229 || v.Fresh != 100 || v.Assumed != 1 || v.Reason != 150 {
+	s := sample{plan: "prolite", count: 1200, model: "gpt-6.3-astra", usage: tokens{Total: 1200, Input: 1000, Cached: 900, Output: 200, Reason: 150}}
+	if v := s.weight(); v.Credits != 0.229 || v.Weight != v.Credits/3 || v.Fresh != 100 || v.Assumed != 1 || v.Reason != 150 {
 		t.Fatal(v)
 	}
 	s.speed = "priority"
-	if s.weight().Weight != 0.458 {
+	if v := s.weight(); v.Credits != 0.458 || v.Weight != v.Credits/3 {
 		t.Fatal("fast")
 	}
 	s.model = "unpriced"
@@ -80,7 +80,7 @@ func TestMonthAndWeek(t *testing.T) {
 		a = append(a, sample{at: now.Add(time.Duration(i-3) * time.Minute), count: 1000, usage: tokens{Input: 1000}, model: "gpt-6.3-astra", plan: "prolite", w: window{&v, 10080, now.Unix() + 3600}})
 	}
 	r := summarize(append(a, a...), now)
-	if r.Week != 0.8 || r.Weight != 0.4 || r.Tokens != 2000 || len(r.Data.Bins) != 2 {
+	if r.WeekCredits != 0.8 || r.Credits != 0.4 || r.Week != r.WeekCredits/3 || r.Weight != r.Credits/3 || r.Tokens != 2000 || len(r.Data.Bins) != 2 {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -91,5 +91,54 @@ func TestModelContext(t *testing.T) {
 	a, _ := read(strings.NewReader(l), now.Add(-time.Minute), now)
 	if len(a) != 1 || a[0].weight().Weight != 0.1 {
 		t.Fatal(a)
+	}
+}
+
+// A mixed log must be weighted per request, not by scaling a complete bin.
+func TestAstraMixedReplay(t *testing.T) {
+	now := time.Date(2026, 12, 18, 3, 15, 0, 0, zone)
+	pct := 31.
+	a := []sample{}
+	for i, m := range []string{"gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.2-sol"} {
+		speed := "standard"
+		if i == 2 {
+			speed = "fast"
+		}
+		a = append(a, sample{at: now.Add(-time.Duration(5-i) * time.Second), count: 3000000, usage: tokens{Input: 3000000}, model: m, speed: speed, plan: "prolite", w: window{&pct, 10080, now.Unix() + 6000}})
+	}
+	r := summarize(a, now)
+	if r.Credits != 2550 || r.Weight != 1350 || r.WeekCredits != 2550 || r.Week != 1350 || r.Tokens != 12000000 || r.Used != 31 || r.Data.Used != 31 || r.Data.Version != 6 || len(r.Data.Bins) != 1 {
+		t.Fatalf("%+v", r)
+	}
+	b := r.Data.Bins[0]
+	if b.Credits != 2550 || b.Weight != 1350 || b.Hi != 31 || b.Lo != 31 {
+		t.Fatal(b)
+	}
+}
+func TestHistoricalBoundary(t *testing.T) {
+	start, err := time.ParseInLocation("2006-01-02", since, zone)
+	if err != nil || start.Unix() != 1797433200 {
+		t.Fatal("unexpected cutoff")
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "sessions"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	log.WriteString("{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-6.3-astra\"}}\n")
+	for i := 0; i < 2; i++ {
+		fmt.Fprintf(&log, `{"timestamp":"%s","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":%d},"last_token_usage":{"total_tokens":3000000,"input_tokens":3000000}},"rate_limits":{"plan_type":"prolite","primary":{"used_percent":31,"window_minutes":10080,"resets_at":1798038000}}}}`+"\n", start.Add(time.Duration(i-1)*time.Second).Format(time.RFC3339), 3000000*(i+1))
+	}
+	path := filepath.Join(dir, "sessions", "history.jsonl")
+	if err := os.WriteFile(path, []byte(log.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	now := start.Add(time.Hour)
+	if err := os.Chtimes(path, now, now); err != nil {
+		t.Fatal(err)
+	}
+	r := scan(dir, now)
+	if r.Tokens != 3000000 || r.Weight != 200 || r.Credits != 600 || r.Assumed != 1 {
+		t.Fatalf("%+v", r)
 	}
 }

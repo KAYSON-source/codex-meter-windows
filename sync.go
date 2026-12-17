@@ -24,6 +24,7 @@ type bucket struct {
 	Lo      float64 `json:"l"`
 	Hi      float64 `json:"h"`
 	Weight  float64 `json:"w"`
+	Credits float64 `json:"c"`
 	Unknown bool    `json:"u,omitempty"`
 }
 type summary struct {
@@ -96,7 +97,7 @@ func publish(r *report) {
 	}
 	b, _ := json.Marshal(r.Data)
 	defer readEstimate(r, p)
-	last := path + ".v5last"
+	last := path + ".v6last"
 	if info, e := os.Stat(last); e == nil && time.Since(info.ModTime()) < 5*time.Minute {
 		if old, _ := os.ReadFile(last); string(old) == label {
 			r.Sync = label + "上次同步 " + info.ModTime().In(zone).Format("15:04")

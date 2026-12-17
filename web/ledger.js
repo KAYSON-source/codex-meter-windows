@@ -1,17 +1,17 @@
 const day=s=>new Date(s*1000+32400000).toISOString().slice(0,10)
 const pct=x=>Number.isFinite(x)&&x>=0&&x<=100
 export function clean(x,now){
- if(x?.version!==5||!Array.isArray(x.bins)||!x.bins.length||x.bins.length>20000||
+ if(x?.version!==6||!Array.isArray(x.bins)||!x.bins.length||x.bins.length>20000||
  !Number.isInteger(x.reset)||!Number.isInteger(x.stamp)||x.stamp>now/1000+300||
  x.stamp<1797433200||x.reset<=x.stamp||x.reset>x.stamp+605000||!pct(x.used)||
  typeof x.plan!=='string'||!/^[a-z0-9_-]{1,40}$/.test(x.plan))throw Error()
  let prev=-1
- const bins=x.bins.map(({t,r,l,h,w,u})=>{
+ const bins=x.bins.map(({t,r,l,h,w,c,u})=>{
   if(!Number.isInteger(t)||t%1800||t<1797433200||t>now/1000+300||t<prev||
      !Number.isInteger(r)||r<t||r>t+607000||!pct(l)||!pct(h)||l>h||
-     !Number.isFinite(w)||w<0||w>1e8)throw Error()
+     !Number.isFinite(c)||c<0||c>1e8||!Number.isFinite(w)||w<0||w>1e8)throw Error()
   prev=t
-  return {t,r,l,h,w,u:!!u}
+  return {t,r,l,h,w,c,u:!!u}
  })
  return {bins,plan:x.plan,partial:!!x.partial,reset:x.reset,stamp:x.stamp,used:x.used,at:now}
 }
@@ -22,7 +22,7 @@ export function ledger(input,now,start='2026-12-17'){
  const active=latest?.reset>now/1000?latest:null
  const devices=input.map(d=>d&&d.plan===latest.plan?d:null)
  const count=devices.filter(Boolean).length
- const out=devices.map(d=>({w:null,m:null,week:null,month:null,at:d?.at,partial:d?.partial}))
+ const out=devices.map(d=>({w:null,m:null,week:null,month:null,weekCredits:null,monthCredits:null,at:d?.at,partial:d?.partial}))
  const complete=count===3&&devices.every(d=>!d.partial)
  const cutoff=complete?Math.min(...devices.map(d=>d.at/1000)):0
  const groups=[]
@@ -33,8 +33,14 @@ export function ledger(input,now,start='2026-12-17'){
   const a=g.bins.get(b.t)
   a.lo=Math.min(a.lo,b.l);a.hi=Math.max(a.hi,b.h);a.units[i]+=b.w;a.unknown||=b.u
   if(day(b.t)<start)return
-  if(active&&Math.abs(b.r-active.reset)<=5)out[i].week=(out[i].week??0)+b.w
-  if(day(b.t).startsWith(month))out[i].month=(out[i].month??0)+b.w
+  if(active&&Math.abs(b.r-active.reset)<=5){
+   out[i].week=(out[i].week??0)+b.w
+   out[i].weekCredits=(out[i].weekCredits??0)+b.c
+  }
+  if(day(b.t).startsWith(month)){
+   out[i].month=(out[i].month??0)+b.w
+   out[i].monthCredits=(out[i].monthCredits??0)+b.c
+  }
  }))
  let accountMonth=null,accountWeek=active?0:null,eligible=0
  for(const g of groups){

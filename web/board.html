@@ -12,8 +12,8 @@
 <p id="range"></p><article id="account"></article><div id="rows"></div>
 <footer><div id="note"></div>
 <details><summary>工作量、额度和未归属怎么算？</summary>
-<p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
-<p>每周按账号重置时间划分。每半小时合并三端快照，同一段增量只算一次。三端都完成同步且同一周至少有四段可核对时，以工作量与百分点比值的第 75 百分位为参照，按工作量比例分摊，以上述时段内观察到的额度增量为上限。</p>
+<p>套餐加权用于分摊，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
+<p>每周按账号重置时间划分。每半小时合并三端快照，同一段增量只算一次。三端都完成同步且同一周至少有四段可核对时，以套餐加权工作量与百分点比值的第 75 百分位为参照，按套餐权重比例分摊，以上述时段内观察到的额度增量为上限。</p>
 <p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p></details>
 <p>韩国时间 · 配对的应用运行时约每 5 分钟同步一次 · 页面每分钟更新</p></footer></div></main>
 <script type="module">
@@ -29,8 +29,8 @@ function render(){
  el('start').max=date(now)
  el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')
  el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，含网页与其他设备</small>':'等待新版客户端同步')+'</div>'
- const stat=(title,v,w)=>'<div><small>'+title+'</small><strong>'+pct(v)+'</strong>'+(w!=null?'<small>加权工作量 '+units(w)+'</small>':'')+'</div>'
- el('rows').innerHTML=[...out,unassigned].map(({w,m,at,week,month,partial},i)=>'<section style="--color:'+(colors[i]||'#888')+'"><div><b><span class="badge"></span>成员</b><small style="display:block">'+(i===3?'不计入个人':at?time(at)+(partial?' 存在漏读':' 同步'):'等待新版同步')+'</small></div>'+stat('本周额度估算',w,week)+stat('本月折算',m,month)+'</section>').join('')
+ const stat=(title,v,w,c)=>'<div><small>'+title+'</small><strong>'+pct(v)+'</strong>'+(w!=null?'<small>套餐加权 '+units(w)+'<br>积分等价 '+units(c)+'</small>':'')+'</div>'
+ el('rows').innerHTML=[...out,unassigned].map(({w,m,at,week,month,weekCredits,monthCredits,partial},i)=>'<section style="--color:'+(colors[i]||'#888')+'"><div><b><span class="badge"></span>成员</b><small style="display:block">'+(i===3?'不计入个人':at?time(at)+(partial?' 存在漏读':' 同步'):'等待新版同步')+'</small></div>'+stat('本周额度估算',w,week,weekCredits)+stat('本月折算',m,month,monthCredits)+'</section>').join('')
  document.querySelectorAll('#rows b').forEach((name,i)=>{name.lastChild.textContent=i===3?'未归属':data.names[i]+(slot===i+1?' · 我':'')})
  el('note').textContent='所选范围内账号合计 · 本周 '+pct(accountWeek)+' · 本月折算 '+pct(accountMonth)+'。横线表示无法核对，不等于零。'
  el('status').textContent=time(now)+' 更新'
