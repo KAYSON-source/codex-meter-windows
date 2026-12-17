@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"github.com/klauspost/compress/zstd"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,8 +39,17 @@ func TestMonth(t *testing.T) {
 	if err := page.Execute(&b, r); err != nil {
 		t.Fatal(err)
 	}
-	if os.Getenv("METER_PREVIEW") == "1" {
-		os.WriteFile("../preview.html", b.Bytes(), 0600)
+	enc, _ := zstd.NewWriter(nil)
+	defer enc.Close()
+	path := filepath.Join(dir, "sessions", "test.jsonl")
+	if err := os.WriteFile(path+".zst", enc.EncodeAll([]byte(log.String()), nil), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if z := scan(dir, now.Add(time.Hour)); z.Tokens != r.Tokens || z.Points != r.Points || z.Skipped != 0 {
+		t.Fatal(z)
 	}
 }
 func TestEmpty(t *testing.T) {

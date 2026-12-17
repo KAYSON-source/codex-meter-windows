@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"github.com/klauspost/compress/zstd"
 	"io"
 	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -160,11 +162,8 @@ func scan(home string, now time.Time) report {
 			if info.ModTime().Before(start) {
 				return nil
 			}
-			if filepath.Ext(path) == ".zst" {
-				bad++
-				return nil
-			}
-			if filepath.Ext(path) != ".jsonl" {
+			compressed := strings.HasSuffix(path, ".jsonl.zst")
+			if !compressed && filepath.Ext(path) != ".jsonl" {
 				return nil
 			}
 			f, err := os.Open(path)
@@ -172,7 +171,18 @@ func scan(home string, now time.Time) report {
 				bad++
 				return nil
 			}
-			rows, n := read(f, start, now)
+			var reader io.Reader = f
+			if compressed {
+				decoder, e := zstd.NewReader(f, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(128<<20))
+				if e != nil {
+					f.Close()
+					bad++
+					return nil
+				}
+				defer decoder.Close()
+				reader = decoder
+			}
+			rows, n := read(reader, start, now)
 			f.Close()
 			bad += n
 			a = append(a, rows...)

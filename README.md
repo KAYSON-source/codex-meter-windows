@@ -8,7 +8,7 @@
 
 ## 统计范围
 
-- 读取当前用户 CODEX_HOME（默认为 %USERPROFILE%\.codex）下 sessions 和 archived_sessions 的 JSONL 文件。请在运行 Codex 的 Windows 用户下启动。不会自动读取 WSL、其他电脑、网页聊天或压缩日志。
+- 读取当前用户 CODEX_HOME（默认为 %USERPROFILE%\.codex）下 sessions 和 archived_sessions 的 JSONL 和 .jsonl.zst 文件。请在运行 Codex 的 Windows 用户下启动。不会自动读取 WSL、其他电脑、网页聊天。
 - 按本机自然月，累加单文件累计值创新高的 token_count 事件中的 last_token_usage.total_tokens，含缓存。复制的日志、分支会话和缺失记录可能引入误差。
 - 账号周快照是全账号最近一次观测，可能过期。估算仅取最新套餐，按时间合并快照，累计相隔最多 120 秒、周重置时间相差不超过 5 秒且后一次有新 Token 的非负增幅。
 - 本月参考占比 = 周额度增幅百分点之和 × 7 ÷ 当月天数。例如 30 天内观察到 60 个百分点，折算为 14%。按整月持续订阅估算。中途升级、首条记录、取整、长任务、离线或并发会影响结果。数据无法区分同套餐的不同账号，也无法从快照剔除同时发生的其他用量。不要据此结算费用。
@@ -16,7 +16,7 @@
 
 ## 构建
 
-Windows x64，Go 1.24 或更高版本，无第三方依赖。
+Windows x64，Go 1.24 或更高版本，使用 klauspost/compress 解压日志。
 
 ```powershell
 go test ./...
