@@ -58,3 +58,14 @@ func TestEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStaleSnapshot(t *testing.T) {
+	now := time.Now()
+	var a []sample
+	for i, v := range []float64{29, 30, 29, 30, 31} {
+		a = append(a, sample{now.Add(time.Duration(i) * time.Second), 100, "prolite", window{&v, 10080, now.Unix() + 600}})
+	}
+	if got := summarize(a, now).Points; got != 2 {
+		t.Fatal(got)
+	}
+}

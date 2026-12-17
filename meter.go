@@ -106,11 +106,17 @@ func summarize(a []sample, now time.Time) report {
 		}
 	}
 	var prev sample
+	var peak float64
 	for _, s := range a {
 		other := s.w.Used != nil && s.plan != r.Plan
 		if other {
 			r.Mixed = true
+			peak = math.Max(peak, *s.w.Used)
 			prev = sample{}
+		}
+		sameWindow := !other && s.w.Used != nil && prev.w.Used != nil && math.Abs(float64(s.w.Reset-prev.w.Reset)) <= 5
+		if !other && s.w.Used != nil && !sameWindow {
+			peak = *s.w.Used
 		}
 		if s.count > 0 {
 			date := s.at.Format("01-02")
@@ -122,8 +128,8 @@ func summarize(a []sample, now time.Time) report {
 			d := &r.Days[i]
 			d.Tokens += s.count
 			r.Tokens += s.count
-			if s.w.Used != nil && prev.w.Used != nil && s.at.Sub(prev.at) <= 2*time.Minute && math.Abs(float64(s.w.Reset-prev.w.Reset)) <= 5 && *s.w.Used >= *prev.w.Used {
-				delta := *s.w.Used - *prev.w.Used
+			if sameWindow && s.at.Sub(prev.at) <= 2*time.Minute && *s.w.Used >= peak {
+				delta := *s.w.Used - peak
 				d.Points += delta
 				r.Points += delta
 				r.Pairs++
@@ -131,6 +137,7 @@ func summarize(a []sample, now time.Time) report {
 			}
 		}
 		if !other && s.w.Used != nil {
+			peak = math.Max(peak, *s.w.Used)
 			prev = s
 		}
 	}
