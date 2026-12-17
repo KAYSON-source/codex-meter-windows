@@ -44,7 +44,7 @@ func main() {
 	var cache report
 	var updated time.Time
 	server := http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.URL.Path != path || r.Host != l.Addr().String() {
+		if (r.Method != "GET" && r.Method != "POST") || r.URL.Path != path || r.Host != l.Addr().String() {
 			http.NotFound(w, r)
 			return
 		}
@@ -54,6 +54,20 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		mu.Lock()
 		defer mu.Unlock()
+		if r.Method == "POST" {
+			if r.Header.Get("Origin") != "http://"+r.Host {
+				http.Error(w, "Forbidden", 403)
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, 256)
+			if selectRole(r.PostFormValue("role")) != nil {
+				http.Error(w, "无法切换成员，请返回检查网络后重试。", 502)
+				return
+			}
+			updated = time.Time{}
+			http.Redirect(w, r, path, http.StatusSeeOther)
+			return
+		}
 		if time.Since(updated) > 5*time.Second {
 			cache = scan(home, time.Now())
 			publish(&cache)

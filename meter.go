@@ -50,6 +50,8 @@ type day struct {
 	Pairs  int
 }
 type report struct {
+	Choices                            []choice
+	Member, BoardURL                   string
 	Data                               summary
 	Week                               float64
 	WeekPairs                          int

@@ -1,10 +1,17 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{{if not mac}}<meta http-equiv="refresh" content="60">{{end}}<title>Codex Meter · 本机月报</title>
 <style>
 *{box-sizing:border-box}body{margin:0 auto;padding:4vh 5%;max-width:1120px;background:#f5f6f2;color:#142f30;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header,section,article,footer{display:flex;align-items:center;justify-content:space-between;gap:18px}header{border-bottom:1px solid #ccd3ce;padding-bottom:18px}b{font-size:20px}i{display:inline-block;background:#146851;color:white;font:700 18px monospace;border-radius:9px;padding:7px;margin-right:10px}small,p,footer{color:#526664;font-size:13px}h1{font-size:26px;margin:30px 0 18px}section{align-items:stretch}main,aside,article{border-radius:18px;padding:25px;background:white;border:1px solid #dde4de}main{flex:1.3;background:#103e39;color:white}aside{flex:1}strong{display:block;font-size:44px;line-height:1.4;letter-spacing:-2px;color:#aff8bc}main p{color:#d7e8e1;margin-bottom:0}aside b{font-size:30px;display:block}aside p{margin:6px 0}hr{border:0;border-top:1px solid #dce3de;margin:14px 0}progress{accent-color:#aafaab;width:100%;height:10px}article{display:block;margin:20px 0}table{width:100%;border-collapse:collapse;text-align:right}td,th{padding:10px 0;border-bottom:1px solid #e2e8e5}th{font-size:13px;color:#536763}tr>*:first-child{text-align:left}details{margin:16px 0}summary{cursor:pointer}em{display:block;padding:10px;background:#fff0d4;font-style:normal}footer{flex-wrap:wrap}@media(max-width:700px){section{display:block}aside{margin-top:12px}header{flex-wrap:wrap}article{padding:15px}th,td{font-size:12px}}
+nav{margin:22px 0}nav a,nav button,.board{display:inline-block;border:1px solid #91b2a5;border-radius:10px;font:600 16px system-ui;text-decoration:none;background:white;color:#155242;cursor:pointer;padding:12px 24px;margin:6px 5px 6px 0}nav a:hover,nav button:hover,.board{background:#155242;color:white}nav form{margin:0}details nav{margin:8px 0}
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><small>● 本地运行　每分钟刷新</small></header>
+{{if .Choices}}
+{{if .Member}}<details><summary>当前成员 · {{.Member}}　切换身份</summary>{{end}}
+<nav><b>你是谁？</b><p>选自己的名字，自动同步本机额度。每个人只选一台电脑，选错会覆盖对方的记录。</p>
+{{if mac}}{{range .Choices}}<a href="meter://choose/{{.ID}}">{{.Name}}</a>{{end}}{{else}}<form method="post">{{range .Choices}}<button name="role" value="{{.ID}}">{{.Name}}</button>{{end}}</form>{{end}}</nav>
+{{if .Member}}</details>{{end}}{{end}}
+{{if .BoardURL}}<a class="board" href="{{.BoardURL}}" target="{{if mac}}_self{{else}}_blank{{end}}" rel="noreferrer">打开三人看板 ↗</a>{{end}}
 <h1>{{.Month}} · 本机月报</h1>
-<p>{{.Sync}}　·　月统计自 {{.Start}} 起（韩国时间）　{{if mac}}在应用菜单中配对{{else}}将配对文件拖到 exe 图标上启用同步 · <a href="https://codex-meter-trio.xmwhy66.workers.dev/" target="_blank" rel="noreferrer">三人看板</a>{{end}}</p>
+<p>{{.Sync}}　·　月统计自 {{.Start}} 起（韩国时间）</p>
 {{if .Mixed}}<em>本月出现多个套餐。仅估算最新套餐的额度，整月折算可能偏低。Token 包含所有本机套餐。</em>{{end}}
 {{if .Skipped}}<em>有 {{.Skipped}} 个文件或记录无法读取或不支持，结果可能不完整。</em>{{end}}
 <section><main>本机 · 本周额度占比（估算）

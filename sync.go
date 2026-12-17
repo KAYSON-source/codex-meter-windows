@@ -59,24 +59,31 @@ func pair(path string) error {
 	if e != nil {
 		return e
 	}
+	return save(p)
+}
+func save(p pairing) error {
 	target := location()
 	if target == "" {
 		return errors.New("no configuration directory")
 	}
-	if e = os.MkdirAll(filepath.Dir(target), 0700); e != nil {
+	if e := os.MkdirAll(filepath.Dir(target), 0700); e != nil {
 		return e
 	}
 	b, _ := json.Marshal(p)
 	return os.WriteFile(target, b, 0600)
 }
 func publish(r *report) {
-	r.Sync = "仅本机 · 未配对"
+	decorate(r)
+	r.Sync = "仅本机"
 	path := location()
 	p, e := load(path)
 	if e != nil {
 		return
 	}
 	label := fmt.Sprintf("设备 %c · ", 64+p.Slot)
+	if r.Member != "" {
+		label = r.Member + " · "
+	}
 	r.Sync = label + "等待本机周快照"
 	if r.Data.Reset == 0 {
 		return

@@ -17,11 +17,16 @@ export default {async fetch(req,env){
  if(!env.KEYS)return reply({},503)
  const keys=JSON.parse(env.KEYS)
  const key=req.headers.get('Authorization')
+ const join=path.match(/^\/api\/join\/([123])$/)
+ if(join&&req.method==='POST'&&env.INVITE&&key==='Bearer '+env.INVITE){
+  const id=Number(join[1])
+  return reply({Slot:id,View:keys[0],Write:keys[id]})
+ }
  const slot=keys.findIndex(k=>key==='Bearer '+k)
  if(slot<0)return reply({},401)
  if(path==='/api/report'&&req.method==='GET'&&slot===0){
   const devices=await Promise.all([1,2,3].map(i=>env.DATA.get('device'+i,'json')))
-  return reply({devices,now:Date.now()})
+  return reply({devices,now:Date.now(),names:env.NAMES?JSON.parse(env.NAMES):["A","B","C"]})
  }
  if(path==='/api/sync'&&req.method==='POST'&&slot>0){
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=32768))return reply({},413)
