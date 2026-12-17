@@ -11,7 +11,10 @@
 <div class="line"><h1>三人用量</h1><label>统计起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"></label></div>
 <p id="range"></p><article id="account"></article><div id="rows"></div>
 <footer><div id="note"></div>
-<details><summary>这些百分比怎么算？</summary><p>本周按账号最近一次记录的七天额度窗口计算。本月从所选日期与当月 1 日中较晚的一天开始，按整月天数折算。比如 30 天的月份中，累计用掉 60 个周额度百分点，约占整月 14%。修改日期只影响当前浏览器。</p><p>只统计本机 Codex 活跃期间观察到的整百分点。多个设备观察到同一周的同一个百分点时平均分配。网页聊天、长任务、缺失快照和并发都会带来误差。未同步不代表用量为零。仅供参考，请勿据此结算。</p></details>
+<details><summary>工作量、额度和未归属怎么算？</summary>
+<p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
+<p>每周按账号重置时间划分。每半小时合并三端快照，同一段增量只算一次。三端都完成同步且同一周至少有四段可核对时，以工作量与百分点比值的第 75 百分位为参照，按工作量比例分摊，以上述时段内观察到的额度增量为上限。</p>
+<p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p></details>
 <p>韩国时间 · 配对的应用运行时约每 5 分钟同步一次 · 页面每分钟更新</p></footer></div></main>
 <script type="module">
 const el=id=>document.getElementById(id),date=t=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(5,16).replace('T',' ')
@@ -20,54 +23,26 @@ const colors=['#15765a','#3467b7','#ab581e']
 let data,view=localStorage.view||sessionStorage.view,slot=Number(localStorage.slot||sessionStorage.slot)
 const link=location.hash.match(/^#([A-Za-z0-9_-]{43})\.([123])$/)
 if(link){view=link[1];slot=Number(link[2]);history.replaceState(null,'','/')}
-function compute(devices,now,start){
- const month=date(now).slice(0,7),days=new Date(Date.parse(month+'-01')+32*86400000);days.setUTCDate(0)
- const latest=devices.filter(Boolean).sort((a,b)=>b.stamp-a.stamp)[0]
- const active=latest?.reset>now/1000?latest:null
- const groups=[],out=devices.map(()=>({w:null,m:null}))
- devices.forEach((device,i)=>device?.rows.forEach(({day,reset,steps})=>{
-  if(day<start)return
-  const week=active&&Math.abs(reset-active.reset)<=5,monthly=day.startsWith(month)
-  if(!week&&!monthly)return
-  if(week)out[i].w??=0
-  if(monthly)out[i].m??=0
-  let group=groups.find(g=>Math.abs(g.reset-reset)<=5)
-  if(!group){group={reset,points:new Map};groups.push(group)}
-  for(const n of steps){
-   if(!group.points.has(n))group.points.set(n,new Map)
-   group.points.get(n).set(i,{week,monthly})
-  }
- }))
- let overlap=0
- for(const group of groups)for(const holders of group.points.values()){
-  if(holders.size>1)overlap++
-  for(const [i,v] of holders){
-   if(v.week)out[i].w+=1/holders.size
-   if(v.monthly)out[i].m+=7/days.getUTCDate()/holders.size
-  }
- }
- return {out,overlap,active}
-}
+const units=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2})
 function render(){
- const {devices,now}=data,today=date(now)
- el('start').max=today
- if(!el('start').value||!el('start').validity.valid)el('start').value='2026-12-17'
- const start=el('start').value,{out,overlap,active}=compute(devices,now,start)
- el('range').textContent=devices.filter(Boolean).length+' / 3 台已接入　·　月统计从 '+[start,today.slice(0,7)+'-01'].sort()[1]+' 起'
- el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，包含其他设备和网页用量</small>':'等待本周的账号快照')+'</div>'
- const stat=(title,v)=>'<div><small>'+title+'</small><strong>'+pct(v)+'</strong><progress max="100" value="'+(v||0)+'"></progress></div>'
- el('rows').innerHTML=out.map(({w,m},i)=>'<section style="--color:'+colors[i]+'"><div><b><span class="badge"></span>'+['A','B','C'][i]+(slot===i+1?' · 我':'')+'</b><small style="display:block">'+(devices[i]?time(devices[i].at)+' 同步':'未同步')+'</small></div>'+stat('占本周额度',w)+stat('占本月额度',m)+'</section>').join('')
- document.querySelectorAll('#rows b').forEach((name,i)=>{name.lastChild.textContent=data.names[i]+(slot===i+1?' · 我':'')})
- el('note').textContent='设备占比为估算值。'+(overlap?'已均分 '+overlap+' 个重叠百分点。':'')+' 横线表示尚无可比较的记录。'
+ const {out,active,now,status,unassigned,accountWeek,accountMonth,cutoff}=data
+ el('start').max=date(now)
+ el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')
+ el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，含网页与其他设备</small>':'等待新版客户端同步')+'</div>'
+ const stat=(title,v,w)=>'<div><small>'+title+'</small><strong>'+pct(v)+'</strong>'+(w!=null?'<small>加权工作量 '+units(w)+'</small>':'')+'</div>'
+ el('rows').innerHTML=[...out,unassigned].map(({w,m,at,week,month,partial},i)=>'<section style="--color:'+(colors[i]||'#888')+'"><div><b><span class="badge"></span>成员</b><small style="display:block">'+(i===3?'不计入个人':at?time(at)+(partial?' 存在漏读':' 同步'):'等待新版同步')+'</small></div>'+stat('本周额度估算',w,week)+stat('本月折算',m,month)+'</section>').join('')
+ document.querySelectorAll('#rows b').forEach((name,i)=>{name.lastChild.textContent=i===3?'未归属':data.names[i]+(slot===i+1?' · 我':'')})
+ el('note').textContent='所选范围内账号合计 · 本周 '+pct(accountWeek)+' · 本月折算 '+pct(accountMonth)+'。横线表示无法核对，不等于零。'
  el('status').textContent=time(now)+' 更新'
  el('board').hidden=el('tools').hidden=false;el('gate').hidden=true
 }
+let sequence=0
 async function refresh(){
  if(!view)return
  try{
- const res=await fetch('/api/report',{headers:{Authorization:'Bearer '+view}})
+ const id=++sequence;const res=await fetch('/api/report?start='+encodeURIComponent(el('start').value),{headers:{Authorization:'Bearer '+view}})
  if(!res.ok)throw Error()
- data=await res.json();render();localStorage.view=view;localStorage.slot=slot;el('error').textContent=''
+ const incoming=await res.json();if(id!==sequence)return;data=incoming;render();localStorage.view=view;localStorage.slot=slot;el('error').textContent=''
  }catch{el('error').textContent='更新失败，请从小组版重新打开看板。'}
 }
 el('file').onchange=async e=>{
@@ -76,5 +51,5 @@ el('file').onchange=async e=>{
  }catch{el('error').textContent='请选择有效的配对文件。'}e.target.value=''
 }
 el('exit').onclick=()=>{localStorage.removeItem("view");localStorage.removeItem("slot");sessionStorage.clear();location.reload()}
-el('refresh').onclick=refresh;el('start').onchange=render;refresh();setInterval(refresh,60000)
+el('refresh').onclick=refresh;el('start').onchange=()=>{if(!el('start').value||!el('start').validity.valid)el('start').value='2026-12-17';refresh()};refresh();setInterval(refresh,60000)
 </script></html>

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"github.com/klauspost/compress/zstd"
 	"io"
 	"io/fs"
@@ -16,7 +17,11 @@ import (
 )
 
 type tokens struct {
-	Total int64 `json:"total_tokens"`
+	Total  int64 `json:"total_tokens"`
+	Input  int64 `json:"input_tokens"`
+	Cached int64 `json:"cached_input_tokens"`
+	Output int64 `json:"output_tokens"`
+	Reason int64 `json:"reasoning_output_tokens"`
 }
 type window struct {
 	Used    *float64 `json:"used_percent"`
@@ -26,8 +31,11 @@ type window struct {
 type event struct {
 	Time    time.Time `json:"timestamp"`
 	Payload struct {
-		Type string `json:"type"`
-		Info *struct {
+		Type  string `json:"type"`
+		Model string `json:"model"`
+		Speed string `json:"speed"`
+		Tier  string `json:"service_tier"`
+		Info  *struct {
 			Last  tokens `json:"last_token_usage"`
 			Total tokens `json:"total_token_usage"`
 		} `json:"info"`
@@ -38,38 +46,114 @@ type event struct {
 	} `json:"payload"`
 }
 type sample struct {
-	at    time.Time
-	count int64
-	plan  string
-	w     window
+	at           time.Time
+	count        int64
+	usage        tokens
+	model, speed string
+	plan         string
+	w            window
+}
+type totals struct {
+	Fresh, Cached, Output, Reason, Unknown, Assumed, Fast, Tokens int64
+	Weight                                                        float64
 }
 type day struct {
-	Date   string
-	Tokens int64
-	Points float64
-	Pairs  int
+	Date string
+	totals
 }
 type report struct {
-	Choices                            []choice
-	Member, BoardURL                   string
-	Data                               summary
-	Week                               float64
-	WeekPairs                          int
-	Sync                               string
-	Start                              string
-	Month, Updated, Stamp, Reset, Plan string
-	Days                               []day
-	Tokens                             int64
-	Used, Estimate, Points             float64
-	Pairs, Skipped                     int
+	Choices                                                           []choice
+	Member, BoardURL, Sync, Start, Month, Updated, Stamp, Reset, Plan string
+	Data                                                              summary
+	Days                                                              []day
+	totals
+	Used, Week                         float64
+	Skipped                            int
 	Mixed                              bool
+	PersonalWeek, PersonalMonth, Check string
+	Models                             map[string]*totals
 }
 
+var rates = map[string][3]float64{
+	"gpt-6.3-astra": {200, 10, 1000}, "gpt-6.2-astra": {200, 10, 1000},
+	"gpt-6.2-sol": {50, 2.5, 250}, "gpt-6.1-sol": {50, 2.5, 250}, "gpt-6.1-terra": {25, 1.25, 125},
+	"gpt-6-astra": {250, 25, 1250}, "gpt-6-sol": {50, 5, 250}, "gpt-6-luna": {2.5, .25, 12.5},
+	"gpt-5.6-sol": {125, 12.5, 750}, "gpt-5.6-terra": {50, 5, 300}, "gpt-5.6-luna": {5, .5, 30},
+	"gpt-5.3-codex": {43.75, 4.375, 350}, "gpt-5.2": {43.75, 4.375, 350},
+}
+
+func (s sample) weight() (v totals) {
+	u := s.usage
+	v.Tokens = s.count
+	if u.Input < 0 || u.Cached < 0 || u.Output < 0 || u.Cached > u.Input || u.Input+u.Output != s.count || u.Reason < 0 || u.Reason > u.Output {
+		v.Unknown = s.count
+		return
+	}
+	v.Fresh = u.Input - u.Cached
+	v.Cached = u.Cached
+	v.Output = u.Output
+	v.Reason = u.Reason
+	price, ok := rates[s.model]
+	if !ok {
+		v.Unknown = s.count
+		return
+	}
+	mult := 1.
+	switch s.speed {
+	case "fast", "priority":
+		mult = 2
+		v.Fast = 1
+	case "ultrafast":
+		switch s.model {
+		case "gpt-6.2-astra", "gpt-6.2-sol":
+			mult = 6
+		case "gpt-6-astra", "gpt-6.1-sol":
+			mult = 8
+		default:
+			v.Unknown = s.count
+			return
+		}
+		v.Fast = 1
+	case "default", "standard":
+	default:
+		v.Assumed = 1
+	}
+	v.Weight = mult * (float64(v.Fresh)*price[0] + float64(v.Cached)*price[1] + float64(v.Output)*price[2]) / 1e6
+	return
+}
+func (t *totals) add(v totals) {
+	t.Fresh += v.Fresh
+	t.Cached += v.Cached
+	t.Output += v.Output
+	t.Reason += v.Reason
+	t.Unknown += v.Unknown
+	t.Tokens += v.Tokens
+	t.Weight += v.Weight
+	t.Assumed += v.Assumed
+	t.Fast += v.Fast
+}
 func read(r io.Reader, start, now time.Time) (out []sample, bad int) {
 	b := bufio.NewReader(r)
 	var total int64
+	var model, speed string
 	for {
 		line, err := b.ReadBytes('\n')
+		if bytes.Contains(line, []byte(`"turn_context"`)) {
+			var ctx struct {
+				Type    string
+				Payload struct {
+					Model, Speed string
+					Tier         string `json:"service_tier"`
+				}
+			}
+			if json.Unmarshal(line, &ctx) == nil && ctx.Type == "turn_context" {
+				model = ctx.Payload.Model
+				speed = ctx.Payload.Speed
+				if speed == "" {
+					speed = ctx.Payload.Tier
+				}
+			}
+		}
 		if bytes.Contains(line, []byte(`"token_count"`)) {
 			var e event
 			if json.Unmarshal(line, &e) != nil {
@@ -77,8 +161,10 @@ func read(r io.Reader, start, now time.Time) (out []sample, bad int) {
 			} else if e.Payload.Type == "token_count" {
 				p := e.Payload
 				var n int64
+				var usage tokens
 				if p.Info != nil && p.Info.Total.Total > total {
-					n = p.Info.Last.Total
+					usage = p.Info.Last
+					n = usage.Total
 					total = p.Info.Total.Total
 				}
 				w := p.Rate.Primary
@@ -89,7 +175,16 @@ func read(r io.Reader, start, now time.Time) (out []sample, bad int) {
 					w = window{}
 				}
 				if !e.Time.Before(start) && !e.Time.After(now) && (n > 0 || w.Used != nil) {
-					out = append(out, sample{e.Time.In(now.Location()), n, p.Rate.Plan, w})
+					m, sp := model, speed
+					if p.Model != "" {
+						m = p.Model
+					}
+					if p.Speed != "" {
+						sp = p.Speed
+					} else if p.Tier != "" {
+						sp = p.Tier
+					}
+					out = append(out, sample{at: e.Time.In(now.Location()), count: n, usage: usage, model: m, speed: sp, plan: p.Rate.Plan, w: w})
 				}
 			}
 		}
@@ -104,97 +199,99 @@ func read(r io.Reader, start, now time.Time) (out []sample, bad int) {
 func summarize(a []sample, now time.Time) report {
 	sort.SliceStable(a, func(i, j int) bool { return a[i].at.Before(a[j].at) })
 	r := report{Month: now.Format("2006 年 01 月"), Updated: now.Format("01-02 15:04")}
-	r.Data.Rows = []row{}
+	r.Models = map[string]*totals{}
+	r.Data.Version = 5
 	month := now.Format("2006-01")
-	r.Start = month + "-01"
-	if r.Start < since {
-		r.Start = since
-	}
+	r.Start = max(month+"-01", since)
+	r.PersonalWeek = "—"
+	r.PersonalMonth = "—"
+	r.Check = "需同步到三人看板后核对"
 	for _, s := range a {
-		if s.w.Used != nil {
-			r.Data.Reset = s.w.Reset
-			r.Data.Stamp = s.at.Unix()
-			r.Data.Used = *s.w.Used
-			r.Plan = s.plan
-			r.Used = *s.w.Used
-			r.Stamp = s.at.Format("01-02 15:04")
-			r.Reset = time.Unix(s.w.Reset, 0).In(now.Location()).Format("01-02 15:04")
+		if s.w.Used == nil {
+			continue
 		}
+		r.Plan = s.plan
+		r.Used = *s.w.Used
+		r.Data.Reset = s.w.Reset
+		r.Data.Stamp = s.at.Unix()
+		r.Data.Used = r.Used
+		r.Stamp = s.at.Format("01-02 15:04")
+		r.Reset = time.Unix(s.w.Reset, 0).In(now.Location()).Format("01-02 15:04")
 	}
+	r.Data.Plan = r.Plan
 	var prev sample
-	var peak float64
+	var latest int64
+	seen := map[string]bool{}
 	for _, s := range a {
-		other := s.w.Used != nil && s.plan != r.Plan
-		if other {
+		if s.plan != "" && s.plan != r.Plan {
 			r.Mixed = true
-			peak = math.Max(peak, *s.w.Used)
 			prev = sample{}
+			continue
 		}
-		sameWindow := !other && s.w.Used != nil && prev.w.Used != nil && math.Abs(float64(s.w.Reset-prev.w.Reset)) <= 5
-		if !other && s.w.Used != nil && !sameWindow {
-			peak = *s.w.Used
+		if s.w.Used == nil && prev.w.Used != nil && prev.w.Reset > s.at.Unix() {
+			s.w = prev.w
 		}
+		if s.w.Used == nil {
+			continue
+		}
+		prev = s
 		if s.count > 0 {
-			ymd := s.at.Format("2006-01-02")
-			inMonth := ymd[:7] == month
-			date := s.at.Format("01-02")
-			var d day
-			if inMonth {
-				i := len(r.Days) - 1
-				if i < 0 || r.Days[i].Date != date {
-					r.Days = append(r.Days, day{Date: date})
-					i++
-				}
-				d = r.Days[i]
-				d.Tokens += s.count
-				r.Tokens += s.count
-				r.Days[i] = d
+			key := fmt.Sprint(s.at.UnixNano(), "/", s.count, "/", s.model, "/", s.usage)
+			if seen[key] {
+				continue
 			}
-			if sameWindow && s.at.Sub(prev.at) <= 2*time.Minute && *s.w.Used >= peak {
-				delta := *s.w.Used - peak
-				if math.Abs(float64(s.w.Reset-r.Data.Reset)) <= 5 && r.Data.Reset > now.Unix() {
-					r.Week += delta
-					r.WeekPairs++
-				}
-				n := len(r.Data.Rows)
-				if n == 0 || r.Data.Rows[n-1].Day != ymd || math.Abs(float64(r.Data.Rows[n-1].Reset-s.w.Reset)) > 5 {
-					r.Data.Rows = append(r.Data.Rows, row{ymd, s.w.Reset, []int{}})
-					n++
-				}
-				for point := int(peak) + 1; point <= int(*s.w.Used); point++ {
-					r.Data.Rows[n-1].Steps = append(r.Data.Rows[n-1].Steps, point)
-				}
-				if inMonth {
-					d.Points += delta
-					r.Points += delta
-					r.Pairs++
-					d.Pairs++
-					r.Days[len(r.Days)-1] = d
-				}
-			}
+			seen[key] = true
 		}
-		if !other && s.w.Used != nil {
-			peak = math.Max(peak, *s.w.Used)
-			prev = s
+		if absReset(latest, s.w.Reset) > 5 {
+			latest = s.w.Reset
 		}
+		t := s.at.Unix() / 1800 * 1800
+		n := len(r.Data.Bins)
+		if n == 0 || r.Data.Bins[n-1].Time != t || r.Data.Bins[n-1].Reset != latest {
+			r.Data.Bins = append(r.Data.Bins, bucket{Time: t, Reset: latest, Lo: *s.w.Used, Hi: *s.w.Used})
+			n++
+		}
+		b := &r.Data.Bins[n-1]
+		b.Hi = math.Max(b.Hi, *s.w.Used)
+		if s.count <= 0 {
+			continue
+		}
+		v := s.weight()
+		b.Weight += v.Weight
+		if v.Unknown > 0 {
+			b.Unknown = true
+		}
+		if absReset(s.w.Reset, r.Data.Reset) <= 5 && r.Data.Reset > now.Unix() {
+			r.Week += v.Weight
+		}
+		if s.at.Format("2006-01") != month {
+			continue
+		}
+		r.totals.add(v)
+		if s.model == "" {
+			s.model = "未记录"
+		}
+		if r.Models[s.model] == nil {
+			r.Models[s.model] = &totals{}
+		}
+		r.Models[s.model].add(v)
+		date := s.at.Format("01-02")
+		if len(r.Days) == 0 || r.Days[len(r.Days)-1].Date != date {
+			r.Days = append(r.Days, day{Date: date})
+		}
+		r.Days[len(r.Days)-1].add(v)
 	}
-	days := time.Date(now.Year(), now.Month()+1, 0, 12, 0, 0, 0, now.Location()).Day()
-	r.Estimate = r.Points * 7 / float64(days)
+	for i := range r.Data.Bins {
+		b := &r.Data.Bins[i]
+		b.Weight = math.Round(b.Weight*1e6) / 1e6
+	}
 	sort.Slice(r.Days, func(i, j int) bool { return r.Days[i].Date > r.Days[j].Date })
 	return r
 }
+func absReset(a, b int64) float64 { return math.Abs(float64(a - b)) }
 func scan(home string, now time.Time) report {
-	now = now.In(zone)
-	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, zone)
-	week := now.AddDate(0, 0, -7)
-	if week.Before(start) {
-		start = week
-	}
-	limit, _ := time.ParseInLocation("2006-01-02", since, zone)
-	if start.Before(limit) {
-		start = limit
-	}
-	return scanFrom(home, start, now)
+	start, _ := time.ParseInLocation("2006-01-02", since, zone)
+	return scanFrom(home, start, now.In(zone))
 }
 func scanFrom(home string, start, now time.Time) report {
 	var a []sample
@@ -247,5 +344,6 @@ func scanFrom(home string, start, now time.Time) report {
 	}
 	r := summarize(a, now)
 	r.Skipped = bad
+	r.Data.Partial = bad > 0
 	return r
 }

@@ -18,16 +18,22 @@ const since = "2026-12-17"
 
 var zone = time.FixedZone("KST", 9*3600)
 
-type row struct {
-	Day   string `json:"day"`
-	Reset int64  `json:"reset"`
-	Steps []int  `json:"steps"`
+type bucket struct {
+	Time    int64   `json:"t"`
+	Reset   int64   `json:"r"`
+	Lo      float64 `json:"l"`
+	Hi      float64 `json:"h"`
+	Weight  float64 `json:"w"`
+	Unknown bool    `json:"u,omitempty"`
 }
 type summary struct {
-	Rows  []row   `json:"rows"`
-	Reset int64   `json:"reset"`
-	Stamp int64   `json:"stamp"`
-	Used  float64 `json:"used"`
+	Version int      `json:"version"`
+	Bins    []bucket `json:"bins"`
+	Partial bool     `json:"partial"`
+	Plan    string   `json:"plan"`
+	Reset   int64    `json:"reset"`
+	Stamp   int64    `json:"stamp"`
+	Used    float64  `json:"used"`
 }
 type pairing struct {
 	Slot        int
@@ -89,7 +95,8 @@ func publish(r *report) {
 		return
 	}
 	b, _ := json.Marshal(r.Data)
-	last := path + ".last"
+	defer readEstimate(r, p)
+	last := path + ".v5last"
 	if info, e := os.Stat(last); e == nil && time.Since(info.ModTime()) < 5*time.Minute {
 		if old, _ := os.ReadFile(last); string(old) == label {
 			r.Sync = label + "上次同步 " + info.ModTime().In(zone).Format("15:04")
@@ -110,5 +117,32 @@ func publish(r *report) {
 	if resp.StatusCode == 200 && json.NewDecoder(resp.Body).Decode(&result) == nil && result.Slot == p.Slot {
 		os.WriteFile(last, []byte(label), 0600)
 		r.Sync = label + "已同步 " + time.Now().In(zone).Format("15:04")
+	}
+}
+
+func readEstimate(r *report, p pairing) {
+	r.Check = "云端核对暂不可用"
+	req, _ := http.NewRequest("GET", board+"/api/report", nil)
+	req.Header.Set("Authorization", "Bearer "+p.View)
+	c := http.Client{Timeout: 6 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Do(req)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	var result struct {
+		Status string
+		Out    []struct{ W, M *float64 }
+	}
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result) != nil || len(result.Out) != 3 {
+		return
+	}
+	r.Check = result.Status
+	item := result.Out[p.Slot-1]
+	if item.W != nil {
+		r.PersonalWeek = fmt.Sprintf("%.2f%%", *item.W)
+	}
+	if item.M != nil {
+		r.PersonalMonth = fmt.Sprintf("%.2f%%", *item.M)
 	}
 }

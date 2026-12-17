@@ -6,26 +6,29 @@ nav{margin:22px 0}nav a,nav button,.board{display:inline-block;border:1px solid 
 <header><b><i>&gt;_</i>Codex Meter</b><small>● 本地运行　每分钟刷新</small></header>
 {{if .Choices}}
 {{if .Member}}<details><summary>当前成员 · {{.Member}}　切换身份</summary>{{end}}
-<nav><b>你是谁？</b><p>选自己的名字，自动同步本机额度。每个人只选一台电脑，选错会覆盖对方的记录。</p>
+<nav><b>你是谁？</b><p>选自己的名字，自动同步每半小时的加权工作量和账号额度范围。每个人只选一台电脑，选错会覆盖对方的记录。</p>
 {{if mac}}{{range .Choices}}<a href="meter://choose/{{.ID}}">{{.Name}}</a>{{end}}{{else}}<form method="post">{{range .Choices}}<button name="role" value="{{.ID}}">{{.Name}}</button>{{end}}</form>{{end}}</nav>
 {{if .Member}}</details>{{end}}{{end}}
 {{if .BoardURL}}<a class="board" href="{{.BoardURL}}" target="{{if mac}}_self{{else}}_blank{{end}}" rel="noreferrer">打开三人看板 ↗</a>{{end}}
 <h1>{{.Month}} · 本机月报</h1>
 <p>{{.Sync}}　·　月统计自 {{.Start}} 起（韩国时间）</p>
-{{if .Mixed}}<em>本月出现多个套餐。仅估算最新套餐的额度，整月折算可能偏低。Token 包含所有本机套餐。</em>{{end}}
+{{if .Mixed}}<em>本月出现多个套餐。仅统计最近套餐的记录，其他套餐已排除。</em>{{end}}
 {{if .Skipped}}<em>有 {{.Skipped}} 个文件或记录无法读取或不支持，结果可能不完整。</em>{{end}}
-<section><main>本机 · 本周额度占比（估算）
-<strong>{{if .WeekPairs}}{{printf "%.1f" .Week}}%{{else}}—{{end}}</strong>
-本机 · 本月额度占比（估算）
-{{if .Pairs}}<strong>{{printf "%.2f" .Estimate}}%</strong><progress value="{{.Estimate}}" max="20"></progress>
-<p>参考线 20%　{{if ge .Estimate 20.0}}已达到参考线{{else}}仅统计，不限制{{end}}</p>
-<p>累计观察到 {{printf "%.1f" .Points}} 个周额度百分点<br>按整月天数折算，其他设备同时使用会影响估算。</p>
-{{else}}<strong>—</strong><p>可比较的周额度记录不足。请在此电脑上运行 Codex 任务，稍后再看。</p>{{end}}</main>
-<aside>本机本月 Token（含缓存）<b>{{.Tokens}}</b><hr>账号周额度 · 最近快照
-{{if .Stamp}}<b>已用 {{printf "%.1f" .Used}}%</b><p>{{.Plan}} · {{.Stamp}} 记录<br>{{.Reset}} 重置 · 包含其他设备</p>{{else}}<p>暂无周额度快照</p>{{end}}</aside></section>
-<article><b>每日明细</b>
-{{if .Days}}<table><tr><th>日期</th><th>本机 Token</th><th>观察区间数</th><th>周额度变化</th></tr>
-{{range .Days}}<tr><td>{{.Date}}</td><td>{{.Tokens}}</td><td>{{.Pairs}}</td><td>{{if .Pairs}}{{printf "%.1f" .Points}} pp{{else}}—{{end}}</td></tr>{{end}}</table>
-{{else}}<p>未找到本月本机用量。请确认当前 {{if mac}}Mac{{else}}Windows{{end}} 用户已使用 Codex，并检查 CODEX_HOME。{{if not mac}}WSL 内的日志不会自动读取。{{end}}</p>{{end}}
-<details open><summary>如何理解这个数字？</summary><p>pp 表示百分点。只累计相隔不超过 2 分钟、同一套餐与同一周窗口、结束时有新 Token 的账号用量增幅。月占比 = 累计百分点 × 7 ÷ 本月天数。20% 是个人参考线。</p><p>首条记录、长任务、取整和缺失日志会造成漏计。其他设备或 ChatGPT 同时使用会造成多计。无法单独识别网页端用量，结果仅供参考，不适合结算。</p></details></article>
+<section><main>本机加权工作量 · 本周
+<strong>{{printf "%.2f" .Week}}</strong>本月
+<strong>{{printf "%.2f" .Weight}}</strong>
+<p>按模型积分表估算，不代表已扣积分或个人额度。<br>明确加速 {{.Fast}} 次 · 速度缺失 {{.Assumed}} 次按标准档计算</p></main>
+<aside>账号周额度 · 含其他设备和网页
+{{if .Stamp}}<b>已用 {{printf "%.1f" .Used}}%</b><p>{{.Stamp}} 快照 · {{.Reset}} 重置</p>{{else}}<p>暂无周额度快照</p>{{end}}
+<hr>个人额度估算<p>{{.Check}}</p><b style="font-size:20px">本周 {{.PersonalWeek}}　本月 {{.PersonalMonth}}</b><p>横线表示证据不足，未归属部分留在看板。</p></aside></section>
+<article><b>本机 Token 明细</b>
+{{if .Days}}
+<p>非缓存输入 {{.Fresh}} · 缓存 {{.Cached}} · 输出 {{.Output}}（含推理 {{.Reason}}）</p>
+{{if .Unknown}}<p>有 {{.Unknown}} 个 Token 因模型、速度或计量字段无法核实，未计入工作量。</p>{{end}}
+<table><tr><th>模型</th><th>总 Token</th><th>未加权 Token</th><th>工作量</th></tr>
+{{range $name,$v:=.Models}}<tr><td>{{$name}}</td><td>{{$v.Tokens}}</td><td>{{$v.Unknown}}</td><td>{{printf "%.2f" $v.Weight}}</td></tr>{{end}}</table>
+<details open><summary>每日明细</summary><div style="overflow:auto"><table><tr><th>日期</th><th>非缓存输入</th><th>缓存</th><th>输出</th><th>其中推理</th><th>工作量</th></tr>
+{{range .Days}}<tr><td>{{.Date}}</td><td>{{.Fresh}}</td><td>{{.Cached}}</td><td>{{.Output}}</td><td>{{.Reason}}</td><td>{{printf "%.2f" .Weight}}</td></tr>{{end}}</table></div></details>
+{{else}}<p>未找到本月可用的本机记录。请检查当前用户的 CODEX_HOME。</p>{{end}}
+<p>自 2026-12-17 起回算。已知模型按普通输入、缓存和输出分开计算，推理只计一次。三端同步后，云端按重叠时段核对。仅供参考。</p></article>
 <footer><span>韩国时间 {{.Updated}} 更新</span><span>{{if mac}}⌘R 刷新　⌘Q 退出{{else}}关闭程序窗口即可退出{{end}}</span></footer></html>
