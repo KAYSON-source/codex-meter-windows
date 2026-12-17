@@ -1,0 +1,29 @@
+name: Windows
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: go test -v ./...
+      - run: go build -trimpath -ldflags="-s -w" -o CodexMeter.exe .
+      - name: Test Windows dashboard
+        shell: pwsh
+        run: |
+          $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'empty-codex'
+          $p = Start-Process .\CodexMeter.exe -PassThru -RedirectStandardOutput address.txt
+          try {
+            Start-Sleep -Seconds 3
+            $url = (Get-Content address.txt)[1].Trim()
+            if ((Invoke-WebRequest $url).Content -notmatch 'Codex Meter') { throw 'Dashboard failed' }
+          } finally { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CodexMeter-Windows-x64
+          path: CodexMeter.exe

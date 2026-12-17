@@ -1,0 +1,50 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestMonth(t *testing.T) {
+	now := time.Now()
+	now = time.Date(now.Year(), now.Month(), 1, 12, 0, 0, 0, time.Local)
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "sessions"), 0700)
+	var log strings.Builder
+	for i, sec := range []int{-50000, 0, 10, 10, 20, 400, 420, 430, 450} {
+		plan := "prolite"
+		if i == 1 {
+			plan = "plus"
+		}
+		reset := now.Unix() + 86400
+		if i >= 6 {
+			reset += 604800
+		}
+		fmt.Fprintf(&log, `{"timestamp":"%s","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":%d},"last_token_usage":{"total_tokens":100}},"rate_limits":{"plan_type":"%s","primary":{"used_percent":%d,"window_minutes":10080,"resets_at":%d}}}}`+"\n", now.Add(time.Duration(sec)*time.Second).Format(time.RFC3339), []int{100, 200, 300, 300, 400, 500, 600, 700, 800}[i], plan, []int{8, 1, 4, 4, 7, 20, 25, 26, 27}[i], reset)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sessions", "test.jsonl"), []byte(log.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := scan(dir, now.Add(time.Hour))
+	if r.Tokens != 700 || r.Pairs != 3 || r.Points != 5 || !r.Mixed || r.Used != 27 {
+		t.Fatalf("%+v", r)
+	}
+	var b bytes.Buffer
+	if err := page.Execute(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("METER_PREVIEW") == "1" {
+		os.WriteFile("../preview.html", b.Bytes(), 0600)
+	}
+}
+func TestEmpty(t *testing.T) {
+	var b bytes.Buffer
+	if err := page.Execute(&b, scan(t.TempDir(), time.Now())); err != nil || !strings.Contains(b.String(), "未找到") {
+		t.Fatal(err)
+	}
+}
