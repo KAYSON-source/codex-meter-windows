@@ -22,7 +22,13 @@ foreach ($language in $engineType::AvailableRecognizerLanguages) {
 }
 $result = Wait-MeterOperation ($engine.RecognizeAsync($bitmap)) $resultType
 $lines = @(foreach ($line in $result.Lines) {
- $box = $line.Words[0].BoundingRect
- @{text=$line.Text;x=$box.X/$bitmap.PixelWidth;y=($box.Y+$box.Height/2)/$bitmap.PixelHeight;h=$box.Height/$bitmap.PixelHeight}
+ $word = @($line.Words)[0]
+ $box = @($word.BoundingRect)[0]
+ $left = [double](@($box.X)[0])
+ $top = [double](@($box.Y)[0])
+ $height = [double](@($box.Height)[0])
+ $widthPx = [double](@($bitmap.PixelWidth)[0])
+ $heightPx = [double](@($bitmap.PixelHeight)[0])
+ @{text=$line.Text;x=($left / $widthPx);y=(($top + ($height / 2)) / $heightPx);h=($height / $heightPx)}
 })
 ConvertTo-Json -InputObject $lines -Compress
