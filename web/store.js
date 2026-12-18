@@ -1,3 +1,4 @@
+import {recordOfficial,calibrate} from './official.js'
 import {ledger} from './ledger.js'
 import {init,append,archived,preferences,revise} from './archive.js'
 import {DurableObject} from 'cloudflare:workers'
@@ -15,6 +16,7 @@ export class UploadLog extends DurableObject {
   sql.exec('CREATE TABLE IF NOT EXISTS history(seq INTEGER PRIMARY KEY, slot INTEGER, device TEXT, platform TEXT, at INTEGER, stamp INTEGER, status TEXT, repeats INTEGER, weight REAL)')
   sql.exec('CREATE TABLE IF NOT EXISTS requests(slot INTEGER PRIMARY KEY, id TEXT, platform TEXT, ticket TEXT, issued INTEGER)')
   init(sql)
+  sql.exec('CREATE TABLE IF NOT EXISTS observations(slot INTEGER,device TEXT,chat TEXT,reset INTEGER,at INTEGER,bp INTEGER,PRIMARY KEY(device,chat,reset,at))')
   if(!sql.exec('SELECT slot FROM state WHERE slot=0').toArray().length){
    ctx.blockConcurrencyWhile(async()=>{
     const old=await Promise.all([1,2,3].map(async slot=>{
@@ -111,6 +113,7 @@ export class UploadLog extends DurableObject {
     const meta=JSON.parse(from.meta)
     this.sql.exec('UPDATE state SET slot=? WHERE slot=?',slot,from.slot)
     this.sql.exec('UPDATE batches SET slot=? WHERE slot=?',slot,from.slot)
+    this.sql.exec('UPDATE observations SET slot=? WHERE slot=?',slot,from.slot)
     this.sql.exec('DELETE FROM settled')
     revise(this.sql,'成员更正，重新核算历史分摊')
     this.log(slot,meta,'moved',now)
@@ -124,11 +127,15 @@ export class UploadLog extends DurableObject {
    return true
   })
  }
- async overview(start,end){
+ async official(slot,id,batch){
+  return this.ctx.storage.transactionSync(()=>recordOfficial(this.sql,slot,id,batch))
+ }
+ async overview(start='2026-12-17',end='2099-12-31'){
   const {devices,sources,history,requests,config}=await this.report()
   const now=Date.now()
   return this.ctx.storage.transactionSync(()=>{
    const totals=ledger(devices,now,start,config,this.sql,end)
+   calibrate(this.sql,totals,now,start,end)
    const changes=this.sql.exec('SELECT * FROM revisions ORDER BY at DESC LIMIT 10').toArray()
    return {...totals,sources,history,requests,config,now,changes}
   })

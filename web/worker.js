@@ -1,3 +1,4 @@
+import {validBatch} from './official.js'
 import loginPage from './login.html?raw'
 import {authenticated,login} from './auth.js'
 import page from './board.html?raw'
@@ -65,6 +66,14 @@ export default {async fetch(req,env,ctx){
   return reply({...await log().overview(start,end),names:env.NAMES?JSON.parse(env.NAMES):["A","B","C"]})
  }
  if(slot<0)return reply({},401)
+ if(path==='/api/official'&&req.method==='POST'&&slot>0){
+  const id=req.headers.get('X-Meter-Device')||''
+  if(!/^[a-f0-9]{32}$/.test(id)||Number(req.headers.get('Content-Length')||Infinity)>32768)return reply({},400)
+  const batch=await req.json().catch(()=>null)
+  if(!validBatch(batch,Math.floor(Date.now()/1000)))return reply({},400)
+  const ok=await log().official(slot,id,batch)
+  return reply({ok},ok?200:409)
+ }
  if(path==='/api/sync'&&req.method==='POST'&&slot>0){
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=2097152))return reply({},413)
   const id=req.headers.get('X-Meter-Device')||''

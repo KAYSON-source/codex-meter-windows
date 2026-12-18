@@ -1,0 +1,92 @@
+import {day} from './rules.js'
+export function validBatch(batch,now){
+ const {at,reset,rows}=batch??{}
+ return Number.isSafeInteger(at)&&Number.isSafeInteger(reset)&&at<=now+60&&reset>now&&
+  at>=reset-604800&&at<reset&&Array.isArray(rows)&&rows.length>0&&rows.length<=200&&
+  rows.every(x=>x&&typeof x.key==='string'&&/^[0-9a-f]{32}$/.test(x.key)&&Number.isInteger(x.bp)&&x.bp>=0&&x.bp<=10000)&&
+  new Set(rows.map(x=>x.key)).size===rows.length
+}
+export function recordOfficial(sql,slot,id,batch){
+ const [state]=sql.exec('SELECT meta FROM state WHERE slot=?',slot)
+ const m=state&&JSON.parse(state.meta)
+ if(!m?.v8||m.id!==id||m.pending||Math.abs(m.reset-batch.reset)>5)return false
+ for(const {key,bp} of batch.rows){
+  sql.exec('INSERT OR IGNORE INTO observations(slot,device,chat,reset,at,bp) VALUES(?,?,?,?,?,?)',slot,id,key,m.reset,batch.at,bp)
+ }
+ return true
+}
+const sum=xs=>xs.reduce((a,b)=>a+b,0)
+export function reconcile(p,rows){
+ const official=[0,0,0],stats=[1,2,3].map(()=>({matched:0,compared:0,conflicts:0,latest:0}))
+ const byChat=new Map()
+ for(const x of rows){
+  const k=x.chat+'/'+x.reset
+  if(!byChat.has(k))byChat.set(k,[])
+  byChat.get(k).push(x)
+  stats[x.slot-1].latest=Math.max(stats[x.slot-1].latest,x.at)
+ }
+ for(const samples of byChat.values()){
+  const slots=new Set(samples.map(s=>s.slot))
+  for(const i of slots)stats[i-1].matched++
+  samples.sort((a,b)=>a.at-b.at)
+  const first=samples[0],i=first.slot-1
+  // Never bridge a transfer, a rollback or a concurrent copy of a conversation.
+  if(first.conflict||slots.size>1||samples.some((s,j)=>s.device!==first.device||j>0&&s.bp<samples[j-1].bp)){
+   for(const k of slots)stats[k-1].conflicts++
+   continue
+  }
+  if(samples.length<2)continue
+  stats[i].compared++
+  official[i]+=(samples.at(-1).bp-first.bp)/100
+ }
+ p.observations=stats
+ const measured=sum(official)
+ const original=p.parts.map(v=>v??0)
+ p.official=[0,0,0]
+ p.estimated=original
+ if(!measured)return
+ if(p.gain==null||measured>p.gain+1e-8){
+  p.held=measured
+  return
+ }
+ // Treat matched usage as a floor, replacing estimates in the existing pool.
+ // Do not add two independent measurements of the same work.
+ const residual=original.map((x,i)=>Math.max(0,x-official[i]))
+ const remaining=Math.max(0,sum(original)-measured)
+ const factor=sum(residual)?Math.min(1,remaining/sum(residual)):0
+ p.estimated=residual.map(x=>x*factor)
+ p.official=official
+ p.parts=official.map((v,i)=>v+p.estimated[i]||null)
+ const total=sum(p.parts)
+ p.share=p.parts.map(w=>w==null?null:100*w/total)
+ p.rate=100*total/p.gain
+ p.left=Math.max(0,p.gain-total)
+ if(!p.windows)p.quality='仅有截图差值'
+}
+export function calibrate(sql,report,now,start,end){
+ const today=day(now/1000)
+ const earliest=Math.min(Date.parse(start+'T00:00:00+09:00')/1000,now/1000-40*86400)
+ const all=sql.exec('SELECT slot,device,chat,reset,at,bp FROM observations WHERE at>=? ORDER BY at',earliest-604800).toArray()
+ const owners=new Map()
+ for(const row of all){
+  const key=row.chat+'/'+row.reset
+  if(!owners.has(key))owners.set(key,new Set())
+  owners.get(key).add(row.slot+'/'+row.device)
+ }
+ for(const row of all)row.conflict=owners.get(row.chat+'/'+row.reset).size>1
+ for(const [key,p] of Object.entries(report.periods)){
+  const filtered=all.filter(x=>{
+   const date=day(x.at)
+   if(key==='week')return report.active&&Math.abs(x.reset-report.active.reset)<=5
+   if(key==='today')return date===today
+   if(key==='billing')return date>=report.billing.from&&date<=report.billing.to
+   if(key==='month')return date.slice(0,7)===today.slice(0,7)
+   return date>=start&&date<=end
+  })
+  reconcile(p,filtered)
+ }
+ const {week,month}=report.periods
+ report.out.forEach((o,i)=>{o.w=week.parts[i];o.m=month.parts[i]==null?null:month.parts[i]*month.factor})
+ report.unassigned.w=week.left
+ report.unassigned.m=month.left==null?null:month.left*month.factor
+}

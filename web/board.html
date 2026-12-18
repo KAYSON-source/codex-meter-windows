@@ -42,7 +42,11 @@
 <div class="line"><h1>三人用量</h1><label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label></div>
 <article id="account"></article>
 <div id="periods"><button value="today">今日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
-<p id="range"></p><p id="quality"></p><div id="rows"></div>
+<p id="range"></p><p id="quality"></p><div class="panel"><div class="line"><h2>官方用量核对</h2><small id="coverage"></small></div>
+<p id="calibration"></p><details><summary>如何导入 Top chats？</summary>
+<p>打开小组版的「打开导入文件夹」，将本机分析页的原始截图放入，保留对话标题和 % of weekly limit 表头。也可存入 UTF-8 文本，每行写标题、空格和百分比。按文件修改时间核对，每次使用新截图。</p>
+<p>仅比较所选范围和同一周窗口内的累计差值。重名、跨设备冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据来自本机导入，未经官方接口验证。</p></details></div>
+<div id="rows"></div>
 <p id="note"></p>
 <div class="panel"><div class="line"><h2>每日工作量</h2><small>最近 14 天 · 套餐加权</small></div>
 <div id="bars"></div><p id="legend" aria-live="polite"></p></div>
@@ -128,6 +132,10 @@ function draw(){
  for(const btn of el('periods').children)btn.setAttribute('aria-pressed',btn.value===period)
  el('range').textContent=data.status+(data.cutoff?' · 共同检查至 '+time(data.cutoff*1000):'')+' · 规则 '+data.rule
  el('quality').textContent='数据质量 '+p.quality+'　·　额度解释率 '+format(p.rate)+'　·　可核对时段 '+p.windows+ '　·　已结算 '+p.closed+' 个分摊区间　·　未知模型或用量 '+p.unknown+' 条　·　速度缺失 '+p.assumed+' 条'
+ const matched=p.official.reduce((a,b)=>a+b,0),counts=p.observations
+ el('coverage').textContent='截图差值覆盖 '+(p.gain&&matched?format(100*matched/p.gain):'—')
+ const comparisons=counts.reduce((n,x)=>n+x.compared,0)
+ el('calibration').textContent=(p.held?'差值超过已观测额度，暂不计入。':comparisons?'可对比 '+comparisons+' 项 · 已匹配 '+amount(matched)+' · 剩余估算 '+amount(p.estimated.reduce((a,b)=>a+b,0)):'首次导入只建立基准。再次导入同一会话后，核对新增额度。')
  el('rows').replaceChildren()
  function put(parent,tag,text){
   const node=document.createElement(tag);node.textContent=text;parent.append(node);return node
@@ -150,6 +158,11 @@ function draw(){
   put(stat,'small',period==='billing'||period==='month'?'周期预算折算':points?'周额度累计':'本周额度估算')
   put(stat,'strong',amount(i===3?p.left:p.parts[i]))
   if(i<3){
+   const o=counts[i]
+   if(o.matched){
+    put(info,'small','核对 '+stamp(o.latest*1000)+' · '+o.matched+' 项'+(o.conflicts?' · 冲突 '+o.conflicts+' 项':''))
+    put(stat,'small',o.compared&&!p.held?'截图 '+amount(p.official[i])+' · 估算 '+amount(p.estimated[i]):o.conflicts?'已排除冲突':'等待核对')
+   }
    put(stat,'small','占已分摊 '+format(p.share[i]))
    const total=p.work.reduce((a,b)=>a+b,0)
    if(data.out[i].at&&total>0&&data.out.filter(x=>x.at).length>1)put(stat,'small','占已采集工作量 '+format(p.work[i]*100/total))
