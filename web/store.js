@@ -66,6 +66,7 @@ export class UploadLog extends DurableObject {
    if(old?.v8&&record&&!modern&&old.id===id)status='stale'
    if(modern&&status==='stale'&&old?.id===id&&!record.partial&&(old?.pending||old?.v8&&old.plan===record.plan))status='saved'
    if(modern&&old?.v8&&old.hash===record.hash&&old.id===id&&!old.pending)status='duplicate'
+   if(modern&&status==='saved'&&record.base&&old?.raw!==record.base&&old?.receiving!==record.hash)return {slot,status:'resend'}
    let skipped=0
    if(id&&['wrongMember','wrongDevice'].includes(status)){
     this.sql.exec('INSERT OR REPLACE INTO requests VALUES(?,?,?,?,?)',slot,id,platform,crypto.randomUUID(),now)
@@ -82,17 +83,17 @@ export class UploadLog extends DurableObject {
      if(!old?.v8||record.stamp>=old.stamp)Object.assign(meta,{stamp:record.stamp,reset:record.reset,used:record.used,plan:record.plan})
      const bins=archived(this.sql,slot,meta.plan)
      Object.assign(meta,{v8:true,at:now,hash:record.more?'':record.hash,raw:record.more?'':record.hash,
-       pending:record.more,partial:record.partial,skipped:(old?.pending?old.skipped:0)+skipped,
+       receiving:record.more?record.hash:'',pending:record.more,partial:record.partial,skipped:(old?.pending?old.skipped:0)+skipped,
        weight:weekWeight({bins,reset:meta.reset}),lastUse:bins.findLast(b=>b.n)?.a})
     }else if(status==='saved'){
      Object.assign(meta,{stamp:record.stamp,at:now,hash,partial:record.partial,weight:weekWeight(record)})
     }
     if(record&&!modern)meta.raw=raw
-    if(status==='empty'&&old?.stamp)meta.seen=old.seen
+    if(status==='empty'&&old?.stamp){meta.seen=old.seen;meta.pending=true;meta.raw='';meta.hash=''}
     this.write(slot,meta,status==='saved'&&!modern?record:null)
    }
    if(status!=='checked'&&!meta.pending)this.log(slot,meta,status,now)
-   return {slot,status,at:meta.at,skipped}
+   return {slot,status,at:meta.at,skipped,ack:meta.v8&&!meta.pending?meta.raw:''}
   })
  }
  async approve(slot,ticket){

@@ -46,5 +46,5 @@ export function clean8(x,now){
   })
   return {t,r,f,a,l,h,e:events}
  })
- return {version:8,bins,reset:x.reset,stamp:x.stamp,used:x.used,plan:x.plan,partial:!!x.partial,more:!!x.more,hash:x.hash}
+ return {version:8,base:/^[a-f0-9]{64}$/.test(x.base)?x.base:'',bins,reset:x.reset,stamp:x.stamp,used:x.used,plan:x.plan,partial:!!x.partial,more:!!x.more,hash:x.hash}
 }

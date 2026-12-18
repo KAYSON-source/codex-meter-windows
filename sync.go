@@ -130,6 +130,7 @@ func deviceID(dir string) (string, error) {
 }
 
 type receipt struct {
+	Ack     string
 	Latest  string
 	Skipped int
 	Slot    int
@@ -218,6 +219,9 @@ func publish(r *report, force bool) {
 			result, e = sendSync(p, id, payload)
 		}
 		if result.Status == "resend" && e == nil {
+			if last.Hash == hash {
+				last = syncState{}
+			}
 			var pending []bucket
 			for _, row := range r.Data.Bins {
 				k := time.Unix(row.Time, 0).In(zone).Format("2006-01-02")
@@ -241,9 +245,10 @@ func publish(r *report, force bool) {
 					part.Bins = pending[:size]
 					payload, _ = json.Marshal(struct {
 						summary
+						Base string `json:"base"`
 						Hash string `json:"hash"`
 						More bool   `json:"more"`
-					}{part, hash, size < len(pending)})
+					}{part, last.Hash, hash, size < len(pending)})
 					if len(payload) < 1800000 || size == 1 {
 						break
 					}
@@ -260,6 +265,16 @@ func publish(r *report, force bool) {
 		} else {
 			days = last.Days
 		}
+	}
+	if result.Status == "resend" {
+		os.Remove(cache)
+		r.Sync = label + "云端需要重新核对历史，下次自动完整同步"
+		return
+	}
+	if (result.Status == "saved" || result.Status == "duplicate" || result.Status == "checked") && result.Ack != hash {
+		os.Remove(cache)
+		r.Sync = label + "等待云端确认完整记录，将重新同步"
+		return
 	}
 	if e != nil {
 		r.Sync = label + "上传失败，将自动重试"
