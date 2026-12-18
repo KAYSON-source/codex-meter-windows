@@ -3,7 +3,8 @@ import {authenticated,login} from './auth.js'
 import page from './board.html?raw'
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
 const reply=(obj,status=200)=>Response.json(obj,{status,headers})
-import {clean,ledger} from './ledger.js'
+import {clean8} from './rules.js'
+import {clean} from './ledger.js'
 export {UploadLog} from './store.js'
 import {digest,fingerprint,accepted} from './uploads.js'
 export default {async fetch(req,env,ctx){
@@ -34,6 +35,15 @@ export default {async fetch(req,env,ctx){
   return reply({Slot:id,View:keys[0],Write:keys[id]})
  }
  const slot=keys.findIndex(k=>key==='Bearer '+k)
+ if(path==='/api/budget'&&req.method==='POST'){
+  if(!await authenticated(req,env)||req.headers.get('Origin')!==new URL(req.url).origin)return reply({},403)
+  if(!(Number(req.headers.get('Content-Length')||Infinity)<=512))return reply({},413)
+  const {shares,start}=await req.json().catch(()=>null)||{}
+  if(!Number.isInteger(start)||start<1||start>31||shares!==null&&(!Array.isArray(shares)||shares.length!==3||
+    !shares.every(x=>Number.isFinite(x)&&x>=0&&x<=100)||Math.abs(shares.reduce((a,b)=>a+b,0)-100)>.0001))return reply({},400)
+  await log().budget({shares,start})
+  return reply({ok:true})
+ }
  if(path==='/api/approve'&&req.method==='POST'){
   if(!await authenticated(req,env)||req.headers.get('Origin')!==new URL(req.url).origin)return reply({},403)
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=256))return reply({},413)
@@ -48,11 +58,11 @@ export default {async fetch(req,env,ctx){
    if(slot===0)return reply({status:'请在网页输入密码查看分摊',out:[{},{},{}]})
    return reply({},401)
   }
-  const {devices,sources,history,requests}=await log().report()
-  const now=Date.now()
   const start=new URL(req.url).searchParams.get('start')||'2026-12-17'
   if(!/^20[0-9][0-9]-\d\d-\d\d$/.test(start)||start<'2026-12-17')return reply({},400)
-  return reply({...ledger(devices,now,start),sources,history,requests,now,names:env.NAMES?JSON.parse(env.NAMES):["A","B","C"]})
+  const end=new URL(req.url).searchParams.get('end')||'2099-12-31'
+  if(!/^20[0-9][0-9]-\d\d-\d\d$/.test(end)||end<start)return reply({},400)
+  return reply({...await log().overview(start,end),names:env.NAMES?JSON.parse(env.NAMES):["A","B","C"]})
  }
  if(slot<0)return reply({},401)
  if(path==='/api/sync'&&req.method==='POST'&&slot>0){
@@ -65,9 +75,13 @@ export default {async fetch(req,env,ctx){
   try{
    const input=JSON.parse(text)
    if(id&&input.check&&/^[a-f0-9]{64}$/.test(input.check))probe=input.check
+   else if(id&&input.version===8)record=clean8(input,Date.now())
    else if(!id||input.empty!==true)record=clean(input,Date.now())
   }catch{return reply({},400)}
-  const result=await log().update({slot,id,platform,record,probe,raw:await digest(text),hash:record?await fingerprint(record):''})
+  const ver=req.headers.get('X-Meter-Version')||''
+  const version=/^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/.test(ver)?ver:''
+  const result=await log().update({slot,id,platform,record,probe,version,raw:await digest(text),hash:record?.version===8?record.hash:record?await fingerprint(record):''})
+  if(version)result.latest=(await env.DATA.get('installer-current','json').catch(()=>null))?.version
   return reply(result,accepted.has(result.status)||result.status==='resend'?200:409)
  }
  return reply({},403)

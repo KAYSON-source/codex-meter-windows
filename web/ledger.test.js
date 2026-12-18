@@ -49,3 +49,29 @@ test('equal credit equivalents, different plan weights; raw account untouched',(
  assert.throws(()=>clean({...a,version:5},now))
  assert.throws(()=>clean({...a,bins:[{...a.bins[0],c:undefined}]},now))
 })
+test('additional work never reprices the first four intervals',()=>{
+ const result=n=>ledger([0,1,2].map(k=>{
+  const d=make()
+  d.bins=d.bins.slice(0,n).map((b,i)=>({...b,w:i<3?[.7,.2,.1][k]:[0,9,1][k]}))
+  d.used=n
+  return d
+ }),now)
+ for(const n of [4,5])assert.equal(result(n).out[0].w,2.1)
+})
+test('midnight gap stays outside selected date and billing days clamp to month end',()=>{
+ const x=make(),t=Date.parse('2026-12-18T00:00:00+09:00')/1000
+ x.bins=[{...x.bins[0],t:t-1800,l:5,h:5},{...x.bins[1],t:t+1800,l:19,h:20}]
+ x.used=20
+ const p=ledger([x,null,null],now,'2026-12-18').periods
+ assert.equal(p.custom.gain,1);assert.equal(p.custom.gap,14)
+ assert.equal(p.today.work[0],100);assert.equal(p.week.gain,20)
+ const {billing}=ledger([],Date.parse('2027-02-28T01:00Z'),'2026-12-17',{start:31})
+ assert.equal(billing.from,'2027-02-28');assert.equal(billing.to,'2027-03-30')
+})
+import {price} from './rules.js'
+test('server plan rules preserve raw credit equivalents and flag unsupported models',()=>{
+ const event={m:'gpt-6.3-astra',i:3000000,c:0,o:0,q:0,n:3000000,s:'standard'}
+ const b={t:now/1000,e:[event,{...event,m:'unknown'}]}
+ const result=price(b,'prolite')
+ assert.equal(result.w,200);assert.equal(result.c,600);assert.equal(result.unknown,1)
+})

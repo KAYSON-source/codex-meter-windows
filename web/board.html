@@ -19,6 +19,17 @@
 #downloads a:hover{background:#103e37}#downloads span{color:#bcf3d5;font-size:12px;font-weight:400}
 #packages{display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:690px){#packages{width:100%}#packages a{flex:1;padding:10px 4px}#packages span{display:block}}
+#periods{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}#periods button{font-size:14px;padding:7px 12px}#periods [aria-pressed=true]{background:#145545;color:white}
+.panel{border:1px solid #d6e1db;background:white;border-radius:15px;padding:18px 22px;margin:16px 0 24px}
+.panel h2{margin:0;font-size:19px}.panel p{margin:8px 0}#quality{background:#e5efe9;padding:12px 16px;border-radius:10px;color:#224e42}
+#bars{display:flex;gap:6px;height:145px;margin:15px 0 4px;align-items:end}
+#bars button{display:flex;flex-direction:column;justify-content:end;align-items:center;padding:0;flex:1;min-width:0;height:100%;color:#526c66;font-size:12px;border:none;background:#f5f8f6}
+#bars button:hover,#bars button:focus{outline:2px solid #639692}
+#bars span{width:68%;display:block}#bars small{font-size:12px;background:white;width:100%;padding-top:6px}
+#budgets>div{margin:12px 0}#budgets progress{display:block;margin-top:3px}
+#settings label{display:inline-block;margin:8px 10px 8px 0}#settings input{width:78px}#settings summary{color:#16644d}#settings button{margin:6px}
+#rows small{display:block}#rows section{gap:14px;grid-template-columns:1.35fr 1fr 1fr}
+@media(max-width:690px){#rows section{grid-template-columns:1fr 1fr}#rows section .identity{display:block}#bars{gap:3px}.panel{padding:15px}#periods button{padding:7px 8px}#rows strong{font-size:23px}}
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
 <main>
@@ -28,17 +39,29 @@
 </div></div>
 <p id="error" role="alert"></p>
 <div id="board" hidden>
-<div class="line"><h1>三人用量</h1><label>统计起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"></label></div>
-<p id="range"></p><article id="account"></article><div id="rows"></div>
+<div class="line"><h1>三人用量</h1><label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label></div>
+<article id="account"></article>
+<div id="periods"><button value="today">今日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
+<p id="range"></p><p id="quality"></p><div id="rows"></div>
+<p id="note"></p>
+<div class="panel"><div class="line"><h2>每日工作量</h2><small>最近 14 天 · 套餐加权</small></div>
+<div id="bars"></div><p id="legend" aria-live="polite"></p></div>
+<div class="panel"><div class="line"><h2>账期预算</h2><small id="cycle"></small></div>
+<div id="budgets"></div>
+<details id="settings"><summary>设置账期和预算</summary>
+<p>三人共用设置。合计应为 100%，全部留空可关闭提醒。短月按月底开始。</p>
+<label>每月起始日 <input type="number" min="1" max="31" id="anchor"></label><div id="limits"></div>
+<button id="save">保存设置</button><span id="feedback" role="status"></span></details></div>
+
 <div id="uploads"><div class="line"><h2>上传记录</h2><select id="filter" aria-label="按成员筛选"><option value="0">全部成员</option></select></div>
 <p>最近 60 条 · 韩国时间 · 工作量是上传时的周累计值，不逐条相加。无变化时只检查连接。</p>
 <div id="requests"></div><div id="history"></div><button id="more" hidden>展开更多</button></div>
-<footer><div id="note"></div>
+<footer><p id="changes"></p>
 <details><summary>工作量、额度和未归属怎么算？</summary>
 <p>套餐加权用于分摊，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
-<p>每周按账号重置时间划分。每半小时合并三端快照，同一段增量只算一次。三端都完成同步且同一周至少有四段可核对时，以套餐加权工作量与百分点比值的第 75 百分位为参照，按套餐权重比例分摊，以上述时段内观察到的额度增量为上限。</p>
+<p>每周按账号重置时间划分。每五分钟合并三端快照，同一段增量只算一次。三端都完成同步且同一周至少有四段可核对时，以套餐加权工作量与百分点比值的第 75 百分位为参照，按套餐权重比例分摊，以上述时段内观察到的额度增量为上限。</p>
 <p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p></details>
-<p>韩国时间 · 配对的应用运行时约每 5 分钟同步一次 · 页面每分钟更新</p></footer></div></main>
+<p>韩国时间 · 12 月 17 日起采集。今日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。应用每 5 分钟检查，页面每分钟刷新。</p></footer></div></main>
 <script type="module">
 const el=id=>document.getElementById(id),date=t=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(5,16).replace('T',' ')
 const pct=x=>x==null?'—':Number(x.toFixed(2))+'%'
@@ -94,26 +117,98 @@ function renderHistory(){
 }
 el('more').onclick=()=>{expanded=!expanded;renderHistory()}
 el('filter').onchange=()=>{expanded=false;renderHistory()}
+let period='week',chosen=13
+const stamp=v=>v?time(v):'暂无'
+const format=v=>v==null?'—':units(v)+'%'
+function draw(){
+ const {periods,sources,names,now,billing,config}=data
+ const p=periods[period],points=['today','custom'].includes(period)
+ const amount=v=>v==null?'—':points?units(v)+' 个百分点':format(v*p.factor)
+ el('custom').hidden=period!=='custom'
+ for(const btn of el('periods').children)btn.setAttribute('aria-pressed',btn.value===period)
+ el('range').textContent=data.status+(data.cutoff?' · 共同检查至 '+time(data.cutoff*1000):'')+' · 规则 '+data.rule
+ el('quality').textContent='数据质量 '+p.quality+'　·　额度解释率 '+format(p.rate)+'　·　可核对时段 '+p.windows+'　·　未知模型或用量 '+p.unknown+' 条　·　速度缺失 '+p.assumed+' 条'
+ el('rows').replaceChildren()
+ function put(parent,tag,text){
+  const node=document.createElement(tag);node.textContent=text;parent.append(node);return node
+ }
+ for(let i=0;i<4;i++){
+  const row=put(el('rows'),'section',''),info=put(row,'div',''),src=sources[i]
+  row.style.setProperty('--color',colors[i]||'#888')
+  info.className='identity'
+  const name=put(info,'b',i===3?'未归属':names[i]+(localStorage.meterDevice&&src?.device===localStorage.meterDevice?' · 本机':''))
+  const dot=document.createElement('span');dot.className='badge';name.prepend(dot)
+  if(i===3)put(info,'small','不计入个人')
+  else if(!src)put(info,'small','尚未连接')
+  else{
+   put(info,'small',deviceLabel(src)+' · '+(src.version||'旧版，请更新'))
+   put(info,'small',(now-src.seen<900000?'近期在线':'未连接')+' · 检查 '+stamp(src.seen))
+   put(info,'small','上传 '+stamp(src.at)+' · 用量 '+stamp(src.lastUse*1000))
+   put(info,'small',(src.pending?'同步中 · ':data.out[i].partial?'存在漏读 · ':'')+'上次跳过重叠 '+(src.skipped??0)+' 条')
+  }
+  const stat=put(row,'div',''),work=put(row,'div','')
+  put(stat,'small',period==='billing'||period==='month'?'周期预算折算':points?'周额度累计':'本周额度估算')
+  put(stat,'strong',amount(i===3?p.left:p.parts[i]))
+  if(i<3)put(stat,'small','占已分摊 '+format(p.share[i]))
+  if(i<3){
+   const ok=data.out[i].at!=null
+   put(work,'small','套餐加权工作量')
+   put(work,'strong',ok?units(p.work[i]):'—')
+   put(work,'small',ok?'积分等价 '+units(p.credits[i])+' · '+(src?.version?p.requests[i]+' 条':'旧版汇总'):'等待上传')
+  }else{put(work,'small','所选周期账号合计');put(work,'strong',amount(p.gain))}
+ }
+ el('note').textContent='横线表示证据不足。'+(p.gap&&period!=='week'?'另有 '+units(p.gap)+' 个百分点无法确定消耗日期，未计入所选周期。':'')+' 工作量不等于额度。'
+ el('bars').replaceChildren()
+ const peak=Math.max(1,...data.series.map(d=>d.values?.reduce((a,b)=>a+b,0)||0))
+ const show=i=>{const d=data.series[i];el('legend').textContent=d.date+'　'+(d.values?names.map((n,j)=>n+' '+(data.out[j].at?units(d.values[j]):'—')).join('　'):'无记录')}
+ data.series.forEach(({values,date},i)=>{
+  const b=put(el('bars'),'button','')
+  b.setAttribute('aria-label',date)
+  ;(values||[]).forEach((v,j)=>{const bar=put(b,'span','');bar.style.height=(v/peak*80)+'%';bar.style.background=colors[j]})
+  put(b,'small',date.slice(-2))
+  b.onclick=b.onfocus=b.onmouseenter=()=>{chosen=i;show(i)}
+ })
+ show(chosen)
+ el('cycle').textContent=billing.from+' 至 '+billing.to
+ el('budgets').replaceChildren()
+ if(!config.shares)put(el('budgets'),'p','尚未设定个人预算。只提醒，不限制使用。')
+ else names.forEach((name,i)=>{
+  const v=periods.billing.parts[i],limit=config.shares[i],used=v==null?null:v*periods.billing.factor
+  const ratio=used==null?null:limit?100*used/limit:Infinity
+  const wrap=put(el('budgets'),'div',name+'　'+format(used)+' / '+format(limit)+'　'+(ratio==null?'等待可核对数据':!limit?'已超预算':'已用预算 '+format(ratio)))
+  if(ratio!=null){
+   const bar=put(wrap,'progress','');bar.max=100;bar.value=Math.min(100,ratio)
+   wrap.style.color=bar.style.accentColor=ratio>=100?'#b33221':ratio>=80?'#aa6100':colors[i]
+  }
+ })
+ if(!el('settings').open){
+  el('anchor').value=config.start
+  el('limits').replaceChildren()
+  names.forEach((name,i)=>{const label=put(el('limits'),'label',name+' % '),input=put(label,'input','');input.type='number';input.min=0;input.max=100;input.step=.01;input.value=config.shares?.[i]??''})
+ }
+ el('changes').textContent=data.changes.map(c=>time(c.at)+' '+c.reason).join(' · ')
+}
+for(const b of el('periods').children)b.onclick=()=>{period=b.value;draw()}
+el('save').onclick=async()=>{
+ const fields=[...el('limits').querySelectorAll('input')]
+ const shares=fields.every(x=>x.value==='')?null:fields.map(x=>x.valueAsNumber)
+ const start=el('anchor').valueAsNumber
+ if(!Number.isInteger(start)||start<1||start>31||shares&&(!shares.every(x=>x>=0&&x<=100)||Math.abs(shares.reduce((a,b)=>a+b,0)-100)>.0001)){
+  el('feedback').textContent='请检查起始日和比例，三人合计须为 100%。';return
+ }
+ try{
+  const res=await fetch('/api/budget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({shares,start})})
+  if(!res.ok)throw Error()
+  el('feedback').textContent='已保存';el('settings').open=false;await refresh()
+ }catch{el('feedback').textContent='保存失败，请刷新后重试。'}
+}
 function render(){
- const {out,active,now,status,unassigned,accountWeek,accountMonth,cutoff}=data
- el('start').max=date(now)
+ const {active,now,status,cutoff}=data
+ el('end').max=date(now);el('start').max=el('end').value||date(now);el('end').min=el('start').value
  el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')
  el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，含网页与其他设备</small>':'等待新版客户端同步')+'</div>'
- const stat=(title,v,w,c)=>'<div><small>'+title+'</small><strong>'+pct(v)+'</strong>'+(w!=null?'<small>套餐加权 '+units(w)+'<br>积分等价 '+units(c)+'</small>':'')+'</div>'
- el('rows').innerHTML=[...out,unassigned].map(({w,m,at,week,month,weekCredits,monthCredits,partial},i)=>'<section style="--color:'+(colors[i]||'#888')+'"><div><b><span class="badge"></span>成员</b><small style="display:block">'+(i===3?'不计入个人':at?time(at)+(partial?' 存在漏读':' 同步'):'等待新版同步')+'</small></div>'+stat('本周额度估算',w,week,weekCredits)+stat('本月折算',m,month,monthCredits)+'</section>').join('')
- document.querySelectorAll('#rows b').forEach((name,i)=>{name.lastChild.textContent=i===3?'未归属':data.names[i]+(localStorage.meterDevice && data.sources[i]?.device===localStorage.meterDevice?' · 本机':'')})
- document.querySelectorAll('#rows section').forEach((section,i)=>{
-  if(i===3)return
-  const info=section.firstElementChild,src=data.sources[i]
-  info.className='identity'
-  if(!src){info.querySelector('small').textContent='尚未连接';return}
-  info.querySelector('small').textContent=deviceLabel(src)
-  const detail=document.createElement('small')
-  detail.textContent='检查 '+time(src.seen)+' · 上传 '+(src.at?time(src.at):'暂无')+(out[i].partial?' · 存在漏读':'')
-  info.append(detail)
- })
+ draw()
  renderHistory()
- el('note').textContent='所选范围内账号合计 · 本周 '+pct(accountWeek)+' · 本月折算 '+pct(accountMonth)+'。横线表示无法核对，不等于零。'
  el('status').textContent=time(now)+' 更新'
  el('board').hidden=el('tools').hidden=false
 }
@@ -136,7 +231,7 @@ let sequence=0
 async function refresh(){
 
  try{
- const id=++sequence;const res=await fetch('/api/report?start='+encodeURIComponent(el('start').value))
+ const id=++sequence;const res=await fetch('/api/report?start='+encodeURIComponent(el('start').value)+'&end='+encodeURIComponent(el('end').value))
  if(res.status===401){location.replace('/');return}
  if(!res.ok)throw Error()
  const incoming=await res.json();if(id!==sequence)return;data=incoming;render();el('error').textContent=''
@@ -150,5 +245,5 @@ el('exit').onclick=async()=>{
  }catch{el('error').textContent='退出失败，请重试。'}
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-el('refresh').onclick=refresh;el('start').onchange=()=>{if(!el('start').value||!el('start').validity.valid)el('start').value='2026-12-17';refresh()};refresh();setInterval(refresh,60000)
+el('end').onchange=()=>{if(el('end').validity.valid)refresh()};el('refresh').onclick=refresh;el('start').onchange=()=>{if(!el('start').value||!el('start').validity.valid)el('start').value='2026-12-17';refresh()};refresh();setInterval(refresh,60000)
 </script></html>

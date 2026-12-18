@@ -15,74 +15,127 @@ export function clean(x,now){
  })
  return {bins,plan:x.plan,partial:!!x.partial,reset:x.reset,stamp:x.stamp,used:x.used,at:now}
 }
-export function ledger(input,now,start='2026-12-17'){
- const today=day(now/1000),month=today.slice(0,7)
- const days=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate()
+import {rules} from './rules.js'
+import {revise} from './archive.js'
+const trio=()=>[0,0,0]
+const sum=a=>a.reduce((x,y)=>x+y,0)
+const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)
+const daysIn=d=>new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7),0)).getUTCDate()
+function cycle(today,start){
+ const first=today.slice(0,8)+'01'
+ const boundary=d=>d.slice(0,8)+String(Math.min(start,daysIn(d))).padStart(2,'0')
+ const from=today>=boundary(today)?boundary(today):boundary(shift(first,-1))
+ const next=boundary(shift(from.slice(0,8)+'01',daysIn(from)))
+ return {from,to:shift(next,-1),days:(Date.parse(next)-Date.parse(from))/86400000}
+}
+// A causal reference: adding interval 5 cannot reprice intervals 1–4.
+function allocate(group,complete,cutoff,now,sql){
+ const rows=[...group.bins.values()].sort((a,b)=>a.t-b.t)
+ let peak=0,prev=null,pool=[],history=[]
+ const days=new Map()
+ for(const b of rows){
+  const date=day(b.t)
+  if(!days.has(date))days.set(date,{date,from:prev?day(prev.t):day(group.reset-604800),gain:0,gap:0,parts:trio(),windows:0,end:0})
+  const d=days.get(date)
+  d.end=b.t+b.step
+  const rise=Math.max(0,b.hi-peak)
+  const inner=Math.max(0,b.hi-Math.max(peak,b.lo))
+  const crossed=prev?day(prev.t)!==date:day(group.reset-604800)!==date
+  const gap=crossed||!prev||b.t-prev.t>1800
+  if(gap)pool=[]
+  d.gain+=crossed?inner:rise
+  if(crossed)d.gap+=rise-inner
+  peak=Math.max(peak,b.hi)
+  prev=b
+  if(!complete||d.end>cutoff){pool=[];continue}
+  pool=pool.filter(x=>b.t-x.t<1800)
+  pool.push(b)
+  const amount=gap?inner:rise
+  if(!amount)continue
+  const units=trio().map((_,i)=>sum(pool.map(x=>x.units[i])))
+  const unknown=pool.some(x=>x.unknown)
+  pool=[]
+  if(unknown||!sum(units))continue
+  history.push({units,amount,d,ratio:sum(units)/amount})
+  if(history.length<4)continue
+  const ratios=history.slice(-32).map(x=>x.ratio).sort((a,b)=>a-b)
+  const reference=ratios[Math.ceil(.75*ratios.length)-1]
+  for(const x of history.length===4?history:[history.at(-1)]){
+   const factor=Math.min(x.amount/sum(x.units),1/reference)
+   x.units.forEach((w,i)=>x.d.parts[i]+=w*factor)
+   x.d.windows++
+  }
+ }
+ if(sql)for(const d of days.values()){
+  const key=group.reset+'/'+d.date
+  const [row]=sql.exec('SELECT v FROM settled WHERE k=?',key)
+  if(row){Object.assign(d,JSON.parse(row.v));d.closed=true;continue}
+  if(d.windows&&Date.parse(d.date)+2*86400000-32400000<=now&&cutoff>=d.end){
+   sql.exec('INSERT OR IGNORE INTO settled VALUES(?,?)',key,JSON.stringify(d));d.closed=true
+  }
+ }
+ return [...days.values()]
+}
+export function ledger(input,now,start='2026-12-17',config={shares:null,start:17},sql=null,end='2099-12-31'){
+ const today=day(now/1000),month=today.slice(0,8)+'01',billing=cycle(today,config.start)
  const latest=input.filter(Boolean).sort((a,b)=>b.stamp-a.stamp)[0]
  const active=latest?.reset>now/1000?latest:null
  const devices=input.map(d=>d&&d.plan===latest.plan?d:null)
  const count=devices.filter(Boolean).length
- const out=devices.map(d=>({w:null,m:null,week:null,month:null,weekCredits:null,monthCredits:null,at:d?.at,partial:d?.partial}))
- const complete=count===3&&devices.every(d=>!d.partial)
+ const complete=count===3&&devices.every(d=>!d.partial)&&new Set(devices.map(d=>d.version)).size===1
  const cutoff=complete?Math.min(...devices.map(d=>d.at/1000)):0
- const groups=[]
+ const groups=[],trend=new Map()
+ const summary=()=>({gain:null,gap:0,parts:trio(),work:trio(),credits:trio(),requests:trio(),unknown:0,assumed:0,windows:0,closed:0})
+ const periods={today:summary(),week:summary(),month:summary(),billing:summary(),custom:summary()}
+ const targets=(date,week)=>[...(date===today?[periods.today]:[]),...(week?[periods.week]:[]),...(date>=month?[periods.month]:[]),...(date>=billing.from?[periods.billing]:[]),...(date>=start&&date<=end?[periods.custom]:[])]
  devices.forEach((d,i)=>d?.bins.forEach(b=>{
   let g=groups.find(g=>Math.abs(g.reset-b.r)<=5)
-  if(!g){g={reset:b.r,bins:new Map()};groups.push(g)}
-  if(!g.bins.has(b.t))g.bins.set(b.t,{t:b.t,lo:100,hi:0,units:[0,0,0],unknown:false})
+  if(!g){g={reset:b.r,bins:new Map(),week:!!active&&Math.abs(active.reset-b.r)<=5};groups.push(g)}
+  if(!g.bins.has(b.t))g.bins.set(b.t,{t:b.t,lo:b.l,first:b.f??b.t,hi:0,units:trio(),unknown:false,step:d.version===8?300:1800})
   const a=g.bins.get(b.t)
-  a.lo=Math.min(a.lo,b.l);a.hi=Math.max(a.hi,b.h);a.units[i]+=b.w;a.unknown||=b.u
-  if(day(b.t)<start)return
-  if(active&&Math.abs(b.r-active.reset)<=5){
-   out[i].week=(out[i].week??0)+b.w
-   out[i].weekCredits=(out[i].weekCredits??0)+b.c
-  }
-  if(day(b.t).startsWith(month)){
-   out[i].month=(out[i].month??0)+b.w
-   out[i].monthCredits=(out[i].monthCredits??0)+b.c
+  if((b.f??b.t)<a.first){a.lo=b.l;a.first=b.f??b.t}
+  else if((b.f??b.t)===a.first)a.lo=Math.min(a.lo,b.l)
+  a.hi=Math.max(a.hi,b.h);a.units[i]+=b.w;a.unknown||=b.u
+  const date=day(b.t)
+  if(!trend.has(date))trend.set(date,trio())
+  trend.get(date)[i]+=b.w
+  for(const p of targets(date,g.week)){
+   p.work[i]+=b.w;p.credits[i]+=b.c;p.requests[i]+=b.n||0
+   p.unknown+=b.unknown||Number(!!b.u);p.assumed+=b.assumed||0
   }
  }))
- let accountMonth=null,accountWeek=active?0:null,eligible=0
- for(const g of groups){
-  const week=active&&Math.abs(active.reset-g.reset)<=5
-  const bins=[...g.bins.values()].sort((a,b)=>a.t-b.t)
-  let peak=0
-  const ratios=[]
-  for(const b of bins){
-   const date=day(b.t)
-   const increase=Math.max(0,b.hi-peak)
-   b.amount=Math.max(0,b.hi-Math.max(peak,b.lo))
-   b.total=b.units.reduce((s,w)=>s+w,0)
-   b.ok=complete&&b.t+1800<=cutoff&&!b.unknown&&b.total>0&&b.amount>0
-   if(b.ok)ratios.push(b.total/b.amount)
-   b.selected=date>=start
-   b.month=date.startsWith(month)
-   // A first snapshot from a window already in progress has no known date of consumption.
-   const baseline=day(g.reset-604800)
-   if(b.selected&&week)accountWeek+=baseline<start&&b===bins[0]?b.amount:increase
-   if(b.selected&&b.month){
-    const first=baseline<start||baseline<month+'-01'
-    accountMonth=(accountMonth??0)+(first&&b===bins[0]?b.amount:increase)*7/days
-   }
-   peak=Math.max(peak,b.hi)
-  }
-  if(ratios.length<4)continue
-  ratios.sort((a,b)=>a-b)
-  const reference=ratios[Math.ceil(ratios.length*.75)-1]
-  for(const b of bins){
-   if(!b.ok||!b.selected||(!week&&!b.month))continue
-   eligible++
-   const allocated=Math.min(b.amount,b.total/reference)
-   b.units.forEach((w,i)=>{
-    if(!w)return
-    const share=allocated*w/b.total
-    if(week)out[i].w=(out[i].w??0)+share
-    if(b.month)out[i].m=(out[i].m??0)+share*7/days
-   })
+ if(sql){
+  const revision=rules.at(-1).version
+  const [old]=sql.exec("SELECT v FROM settings WHERE k='rules'")
+  if(old?.v!==revision){
+   if(old){revise(sql,'模型规则更新 '+revision+'，重算历史');sql.exec('DELETE FROM settled')}
+   sql.exec("INSERT OR REPLACE INTO settings VALUES('rules',?)",revision)
   }
  }
- const remainder=(total,key)=>total==null?null:Math.max(0,total-out.reduce((s,x)=>s+(x[key]??0),0))
- const status=count+' / 3 台已回算 · '+(count<3?'数据不完整，暂不分配':!complete?'存在漏读，暂停分配':!eligible?'可比较时段不足':eligible+' 个半小时段参与估算')
- return {out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
- unassigned:{w:remainder(accountWeek,'w'),m:remainder(accountMonth,'m')},accountWeek,accountMonth,cutoff}
+ for(const g of groups){
+  for(const d of allocate(g,complete,cutoff,now,sql)){
+   for(const p of targets(d.date,g.week)){
+    const from=p===periods.month?month:p===periods.billing?billing.from:p===periods.custom?start:p===periods.today?today:day(g.reset-604800)
+    const inside=d.from>=from
+    p.gain=(p.gain??0)+d.gain+(inside?d.gap:0);p.gap+=inside?0:d.gap;p.windows+=d.windows;p.closed+=Number(!!d.closed)
+    d.parts.forEach((w,i)=>p.parts[i]+=w)
+   }
+  }
+ }
+ for(const [key,p] of Object.entries(periods)){
+  if(key==='week'&&active)p.gain=Math.max(p.gain??0,active.used)
+  const total=sum(p.parts)
+  p.factor=key==='month'?7/daysIn(today):key==='billing'?7/billing.days:1
+  p.share=p.parts.map(w=>total?w/total*100:null)
+  p.rate=p.gain?total/p.gain*100:null
+  p.left=p.gain==null?null:Math.max(0,p.gain-total)
+  p.quality=!p.windows?'暂不可估算':!complete||p.rate<50?'低':p.rate>=85&&p.windows>=12&&!p.unknown&&!p.assumed&&cutoff>=now/1000-900?'高':'中'
+  p.parts=p.parts.map(x=>x||null)
+ }
+ const w=periods.week,m=periods.month
+ const out=devices.map((d,i)=>({w:w.parts[i],m:m.parts[i]==null?null:m.parts[i]*m.factor,week:d?w.work[i]:null,month:d?m.work[i]:null,weekCredits:d?w.credits[i]:null,monthCredits:d?m.credits[i]:null,partial:d?.partial,at:d?.at}))
+ const status=count+' / 3 台有数据 · '+(!complete?'个人工作量独立统计，等待三台完整同版数据':!w.windows?'等待更多可核对时段':'已核对 '+w.windows+' 个时段')
+ const series=Array.from({length:14},(_,i)=>shift(today,i-13)).map(date=>({date,values:trend.get(date)??null}))
+ return {periods,billing,series,rule:rules.at(-1).version,out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
+ unassigned:{w:w.left,m:m.left==null?null:m.left*m.factor},accountWeek:w.gain,accountMonth:m.gain==null?null:m.gain*m.factor,cutoff}
 }

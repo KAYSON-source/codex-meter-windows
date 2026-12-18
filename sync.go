@@ -22,7 +22,23 @@ const since = "2026-12-17"
 
 var zone = time.FixedZone("KST", 9*3600)
 
+const clientVersion = "v0.8.0"
+
+type usageEvent struct {
+	ID     string `json:"id"`
+	Model  string `json:"m"`
+	Speed  string `json:"s"`
+	Input  int64  `json:"i"`
+	Cached int64  `json:"c"`
+	Output int64  `json:"o"`
+	Reason int64  `json:"q"`
+	Count  int64  `json:"n"`
+}
 type bucket struct {
+	Events []usageEvent `json:"e,omitempty"`
+	First  int64        `json:"f"`
+	Last   int64        `json:"a"`
+
 	Time    int64   `json:"t"`
 	Reset   int64   `json:"r"`
 	Lo      float64 `json:"l"`
@@ -114,12 +130,15 @@ func deviceID(dir string) (string, error) {
 }
 
 type receipt struct {
-	Slot   int
-	Status string
-	At     int64
+	Latest  string
+	Skipped int
+	Slot    int
+	Status  string
+	At      int64
 }
 type syncState struct {
 	ID, Hash, Message string
+	Days              map[string]string
 	Slot              int
 	Checked           int64
 }
@@ -130,6 +149,7 @@ func sendSync(p pairing, id string, b []byte) (receipt, error) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+p.Write)
 	req.Header.Set("X-Meter-Device", id)
+	req.Header.Set("X-Meter-Version", clientVersion)
 	platform := "Windows"
 	if runtime.GOOS == "darwin" {
 		platform = "macOS"
@@ -168,7 +188,7 @@ func publish(r *report, force bool) {
 	r.Check = "请在网页输入密码查看分摊"
 	label := name + " · " + r.Device + " · "
 	var last syncState
-	cache := path + ".v7last"
+	cache := path + ".v8last"
 	buf, _ := os.ReadFile(cache)
 	json.Unmarshal(buf, &last)
 	if last.Slot != p.Slot || last.ID != id {
@@ -180,16 +200,66 @@ func publish(r *report, force bool) {
 	}
 	b, _ := json.Marshal(r.Data)
 	hash := fmt.Sprintf("%x", sha256.Sum256(b))
-	payload := b
-	if r.Data.Reset == 0 {
-		payload = []byte(`{"empty":true}`)
-		hash = ""
-	} else if last.Hash == hash {
-		payload, _ = json.Marshal(map[string]string{"check": hash})
+	days := map[string]string{}
+	// Only resend changed days. The server merges each request by fingerprint.
+	groups := map[string][]bucket{}
+	for _, row := range r.Data.Bins {
+		k := time.Unix(row.Time, 0).In(zone).Format("2006-01-02")
+		groups[k] = append(groups[k], row)
 	}
-	result, e := sendSync(p, id, payload)
-	if e == nil && result.Status == "resend" {
-		result, e = sendSync(p, id, b)
+	var result receipt
+	if r.Data.Reset == 0 {
+		result, e = sendSync(p, id, []byte(`{"empty":true}`))
+		hash = ""
+	} else {
+		result.Status = "resend"
+		if last.Hash == hash {
+			payload, _ := json.Marshal(map[string]string{"check": hash})
+			result, e = sendSync(p, id, payload)
+		}
+		if result.Status == "resend" && e == nil {
+			var pending []bucket
+			for _, row := range r.Data.Bins {
+				k := time.Unix(row.Time, 0).In(zone).Format("2006-01-02")
+				if days[k] == "" {
+					bytes, _ := json.Marshal(groups[k])
+					days[k] = fmt.Sprintf("%x", sha256.Sum256(bytes))
+				}
+				if last.Hash == hash || days[k] != last.Days[k] {
+					pending = append(pending, row)
+				}
+			}
+			if len(pending) == 0 {
+				pending = r.Data.Bins
+			}
+			skipped := 0
+			for len(pending) > 0 {
+				size := min(144, len(pending))
+				var payload []byte
+				for {
+					part := r.Data
+					part.Bins = pending[:size]
+					payload, _ = json.Marshal(struct {
+						summary
+						Hash string `json:"hash"`
+						More bool   `json:"more"`
+					}{part, hash, size < len(pending)})
+					if len(payload) < 1800000 || size == 1 {
+						break
+					}
+					size /= 2
+				}
+				result, e = sendSync(p, id, payload)
+				skipped += result.Skipped
+				if e != nil || result.Status != "saved" && result.Status != "duplicate" {
+					break
+				}
+				pending = pending[size:]
+			}
+			result.Skipped = skipped
+		} else {
+			days = last.Days
+		}
 	}
 	if e != nil {
 		r.Sync = label + "上传失败，将自动重试"
@@ -206,12 +276,29 @@ func publish(r *report, force bool) {
 	}
 	if result.Status != "saved" && result.Status != "checked" && result.Status != "duplicate" && result.Status != "linked" {
 		hash = ""
+		days = nil
+	}
+	if result.Skipped > 0 {
+		msg += fmt.Sprintf(" · 已跳过 %d 条重叠记录", result.Skipped)
+	}
+	if newer(result.Latest) {
+		msg += " · 发现新版 " + result.Latest + "，请在三人总览下载"
 	}
 	msg += " · 检查 " + time.Now().In(zone).Format("01-02 15:04")
 	if result.At > 0 {
 		msg += " · 最近上传 " + time.UnixMilli(result.At).In(zone).Format("01-02 15:04")
 	}
 	r.Sync = label + msg
-	buf, _ = json.Marshal(syncState{ID: id, Slot: p.Slot, Hash: hash, Message: msg, Checked: time.Now().Unix()})
+	buf, _ = json.Marshal(syncState{Days: days, ID: id, Slot: p.Slot, Hash: hash, Message: msg, Checked: time.Now().Unix()})
 	os.WriteFile(cache, buf, 0600)
+}
+
+func newer(version string) bool {
+	var a, b, c, x, y, z int
+	if !regexp.MustCompile(`^v[0-9]+[.][0-9]+[.][0-9]+$`).MatchString(version) {
+		return false
+	}
+	fmt.Sscanf(version, "v%d.%d.%d", &a, &b, &c)
+	fmt.Sscanf(clientVersion, "v%d.%d.%d", &x, &y, &z)
+	return a > x || a == x && (b > y || b == y && c > z)
 }

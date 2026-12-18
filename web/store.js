@@ -1,3 +1,5 @@
+import {ledger} from './ledger.js'
+import {init,append,archived,preferences,revise} from './archive.js'
 import {DurableObject} from 'cloudflare:workers'
 import {decide,fingerprint,accepted} from './uploads.js'
 function weekWeight(record){
@@ -12,6 +14,7 @@ export class UploadLog extends DurableObject {
   sql.exec('CREATE TABLE IF NOT EXISTS state(slot INTEGER PRIMARY KEY, meta TEXT, payload TEXT)')
   sql.exec('CREATE TABLE IF NOT EXISTS history(seq INTEGER PRIMARY KEY, slot INTEGER, device TEXT, platform TEXT, at INTEGER, stamp INTEGER, status TEXT, repeats INTEGER, weight REAL)')
   sql.exec('CREATE TABLE IF NOT EXISTS requests(slot INTEGER PRIMARY KEY, id TEXT, platform TEXT, ticket TEXT, issued INTEGER)')
+  init(sql)
   if(!sql.exec('SELECT slot FROM state WHERE slot=0').toArray().length){
    ctx.blockConcurrencyWhile(async()=>{
     const old=await Promise.all([1,2,3].map(async slot=>{
@@ -48,7 +51,7 @@ export class UploadLog extends DurableObject {
  prune(now){
   this.sql.exec('DELETE FROM requests WHERE issued<?',now-1800000)
   this.sql.exec('DELETE FROM history WHERE at<?',now-retention)
-  this.sql.exec("DELETE FROM state WHERE slot>0 AND json_extract(meta,'$.seen')<?",now-retention)
+
  }
  async update(req){
   const now=Date.now()
@@ -58,22 +61,38 @@ export class UploadLog extends DurableObject {
    for(const s of this.sql.exec('SELECT slot,meta FROM state WHERE slot>0'))states[s.slot-1]=JSON.parse(s.meta)
    const {slot,id,platform,record,hash,raw}=req
    const old=states[slot-1]
-   const status=decide(states,req)
+   const modern=record?.version===8
+   let status=decide(states,req)
+   if(old?.v8&&record&&!modern&&old.id===id)status='stale'
+   if(modern&&status==='stale'&&old?.id===id&&!record.partial&&(old?.pending||old?.v8&&old.plan===record.plan))status='saved'
+   if(modern&&old?.v8&&old.hash===record.hash&&old.id===id&&!old.pending)status='duplicate'
+   let skipped=0
    if(id&&['wrongMember','wrongDevice'].includes(status)){
     this.sql.exec('INSERT OR REPLACE INTO requests VALUES(?,?,?,?,?)',slot,id,platform,crypto.randomUUID(),now)
    }
    if(status==='resend')return {slot,status}
-   const meta={id,platform,stamp:record?.stamp||0,weight:record?weekWeight(record):null,seen:now,at:0}
+   const meta={id,platform,stamp:record?.stamp||0,weight:record&&!modern?weekWeight(record):null,seen:now,at:0}
    if(accepted.has(status)){
     this.sql.exec('DELETE FROM requests WHERE id=?',id)
     if(old)Object.assign(meta,old,{id,platform,seen:now})
-    if(status==='saved')Object.assign(meta,{stamp:record.stamp,at:now,hash,partial:record.partial,weight:weekWeight(record)})
-    if(record)meta.raw=raw
+    if(req.version)meta.version=req.version
+    if(modern&&status==='saved'){
+     const {skipped:repeated}=append(this.sql,slot,record)
+     skipped=repeated
+     if(!old?.v8||record.stamp>=old.stamp)Object.assign(meta,{stamp:record.stamp,reset:record.reset,used:record.used,plan:record.plan})
+     const bins=archived(this.sql,slot,meta.plan)
+     Object.assign(meta,{v8:true,at:now,hash:record.more?'':record.hash,raw:record.more?'':record.hash,
+       pending:record.more,partial:record.partial,skipped:(old?.pending?old.skipped:0)+skipped,
+       weight:weekWeight({bins,reset:meta.reset}),lastUse:bins.findLast(b=>b.n)?.a})
+    }else if(status==='saved'){
+     Object.assign(meta,{stamp:record.stamp,at:now,hash,partial:record.partial,weight:weekWeight(record)})
+    }
+    if(record&&!modern)meta.raw=raw
     if(status==='empty'&&old?.stamp)meta.seen=old.seen
-    this.write(slot,meta,status==='saved'?record:null)
+    this.write(slot,meta,status==='saved'&&!modern?record:null)
    }
-   if(status!=='checked')this.log(slot,meta,status,now)
-   return {slot,status,at:meta.at}
+   if(status!=='checked'&&!meta.pending)this.log(slot,meta,status,now)
+   return {slot,status,at:meta.at,skipped}
   })
  }
  async approve(slot,ticket){
@@ -90,10 +109,13 @@ export class UploadLog extends DurableObject {
    if(from){
     const meta=JSON.parse(from.meta)
     this.sql.exec('UPDATE state SET slot=? WHERE slot=?',slot,from.slot)
+    this.sql.exec('UPDATE batches SET slot=? WHERE slot=?',slot,from.slot)
+    this.sql.exec('DELETE FROM settled')
+    revise(this.sql,'成员更正，重新核算历史分摊')
     this.log(slot,meta,'moved',now)
    }else if(dest){
     const meta=JSON.parse(dest.meta)
-    Object.assign(meta,{id:request.id,platform:request.platform,raw:''})
+    Object.assign(meta,{id:request.id,platform:request.platform,raw:'',hash:'',pending:true})
     this.write(slot,meta,null)
     this.log(slot,meta,'rebound',now)
    }else return false
@@ -101,13 +123,26 @@ export class UploadLog extends DurableObject {
    return true
   })
  }
+ async overview(start,end){
+  const {devices,sources,history,requests,config}=await this.report()
+  const now=Date.now()
+  return this.ctx.storage.transactionSync(()=>{
+   const totals=ledger(devices,now,start,config,this.sql,end)
+   const changes=this.sql.exec('SELECT * FROM revisions ORDER BY at DESC LIMIT 10').toArray()
+   return {...totals,sources,history,requests,config,now,changes}
+  })
+ }
+ async budget(config){
+  this.sql.exec("INSERT OR REPLACE INTO settings VALUES('budget',?)",JSON.stringify(config))
+ }
  async report(){
   this.prune(Date.now())
   const devices=[null,null,null],sources=[null,null,null]
   for(const row of this.sql.exec('SELECT * FROM state WHERE slot>0')){
    const i=row.slot-1,m=JSON.parse(row.meta)
-   sources[i]={device:m.id.slice(0,8),platform:m.platform,at:m.at,seen:m.seen,stamp:m.stamp}
-   if(row.payload)devices[i]={...JSON.parse(row.payload),at:m.seen}
+   sources[i]={version:m.version,lastUse:m.lastUse,skipped:m.skipped,pending:m.pending,device:m.id.slice(0,8),platform:m.platform,at:m.at,seen:m.seen,stamp:m.stamp}
+   if(m.v8)devices[i]={version:8,stamp:m.stamp,reset:m.reset,used:m.used,plan:m.plan,partial:m.partial||m.pending,at:m.seen,bins:archived(this.sql,i+1,m.plan)}
+   else if(row.payload)devices[i]={...JSON.parse(row.payload),at:m.seen}
   }
   const history=this.sql.exec('SELECT * FROM history ORDER BY at DESC,seq DESC LIMIT 60').toArray()
   const requests=[]
@@ -116,6 +151,6 @@ export class UploadLog extends DurableObject {
    if(from&&sources[row.slot-1])continue
    requests.push({slot:row.slot,from,device:row.id.slice(0,8),platform:row.platform,ticket:row.ticket})
   }
-  return {devices,sources,history,requests}
+  return {devices,sources,history,requests,config:preferences(this.sql)}
  }
 }

@@ -107,7 +107,7 @@ func TestAstraMixedReplay(t *testing.T) {
 		a = append(a, sample{at: now.Add(-time.Duration(5-i) * time.Second), count: 3000000, usage: tokens{Input: 3000000}, model: m, speed: speed, plan: "prolite", w: window{&pct, 10080, now.Unix() + 6000}})
 	}
 	r := summarize(a, now)
-	if r.Credits != 2550 || r.Weight != 1350 || r.WeekCredits != 2550 || r.Week != 1350 || r.Tokens != 12000000 || r.Used != 31 || r.Data.Used != 31 || r.Data.Version != 6 || len(r.Data.Bins) != 1 {
+	if r.Credits != 2550 || r.Weight != 1350 || r.WeekCredits != 2550 || r.Week != 1350 || r.Tokens != 12000000 || r.Used != 31 || r.Data.Used != 31 || r.Data.Version != 8 || len(r.Data.Bins) != 1 {
 		t.Fatalf("%+v", r)
 	}
 	b := r.Data.Bins[0]
@@ -140,5 +140,20 @@ func TestHistoricalBoundary(t *testing.T) {
 	r := scan(dir, now)
 	if r.Tokens != 3000000 || r.Weight != 200 || r.Credits != 600 || r.Assumed != 1 {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestFiveMinuteReplay(t *testing.T) {
+	now := time.Date(2026, 12, 18, 8, 12, 0, 0, zone)
+	v := 20.
+	x := sample{at: now.Add(-10 * time.Minute), model: "gpt-6.3-astra", plan: "prolite", count: 100, usage: tokens{Input: 100}, w: window{&v, 10080, now.Unix() + 1000}}
+	y := x
+	y.at = y.at.Add(5 * time.Minute)
+	d := summarize([]sample{x, x, y}, now).Data
+	if len(d.Bins) != 2 || len(d.Bins[0].Events) != 1 || d.Bins[1].Events[0].ID == d.Bins[0].Events[0].ID {
+		t.Fatal("unexpected event replay")
+	}
+	if newer(clientVersion) || !newer("v0.10.1") || newer("v0.7.1") {
+		t.Fatal("version comparison")
 	}
 }

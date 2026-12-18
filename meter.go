@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"github.com/klauspost/compress/zstd"
@@ -217,11 +218,15 @@ func read(r io.Reader, start, now time.Time) (out []sample, bad int) {
 		}
 	}
 }
+func eventID(s sample) string {
+	sum := sha256.Sum256([]byte(fmt.Sprint(s.at.UnixNano(), "/", s.count, "/", s.usage)))
+	return fmt.Sprintf("%x", sum[:16])
+}
 func summarize(a []sample, now time.Time) report {
 	sort.SliceStable(a, func(i, j int) bool { return a[i].at.Before(a[j].at) })
 	r := report{Month: now.Format("2006 年 01 月"), Updated: now.Format("01-02 15:04")}
 	r.Models = map[string]*totals{}
-	r.Data.Version = 6
+	r.Data.Version = 8
 	month := now.Format("2006-01")
 	r.Start = max(month+"-01", since)
 	r.PersonalWeek = "—"
@@ -257,7 +262,7 @@ func summarize(a []sample, now time.Time) report {
 		}
 		prev = s
 		if s.count > 0 {
-			key := fmt.Sprint(s.at.UnixNano(), "/", s.count, "/", s.model, "/", s.usage)
+			key := eventID(s)
 			if seen[key] {
 				continue
 			}
@@ -266,13 +271,14 @@ func summarize(a []sample, now time.Time) report {
 		if absReset(latest, s.w.Reset) > 5 {
 			latest = s.w.Reset
 		}
-		t := s.at.Unix() / 1800 * 1800
+		t := s.at.Unix() / 300 * 300
 		n := len(r.Data.Bins)
 		if n == 0 || r.Data.Bins[n-1].Time != t || r.Data.Bins[n-1].Reset != latest {
-			r.Data.Bins = append(r.Data.Bins, bucket{Time: t, Reset: latest, Lo: *s.w.Used, Hi: *s.w.Used})
+			r.Data.Bins = append(r.Data.Bins, bucket{First: s.at.Unix(), Time: t, Reset: latest, Lo: *s.w.Used, Hi: *s.w.Used})
 			n++
 		}
 		b := &r.Data.Bins[n-1]
+		b.Last = s.at.Unix()
 		b.Hi = math.Max(b.Hi, *s.w.Used)
 		if s.count <= 0 {
 			continue
@@ -281,6 +287,7 @@ func summarize(a []sample, now time.Time) report {
 			s.plan = r.Plan
 		}
 		v := s.weight()
+		b.Events = append(b.Events, usageEvent{eventID(s), s.model, strings.ToLower(s.speed), s.usage.Input, s.usage.Cached, s.usage.Output, s.usage.Reason, s.count})
 		b.Weight += v.Weight
 		b.Credits += v.Credits
 		if v.Unknown > 0 {
