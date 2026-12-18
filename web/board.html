@@ -13,9 +13,19 @@
 #history code{font-size:13px}
 #rows .identity{display:block}#rows .identity small{display:block;line-height:1.75}
 @media(max-width:690px){#history>div{grid-template-columns:1fr 1fr;gap:4px;font-size:14px}#history>div.head{display:none}#history>div>span:nth-child(even){text-align:right}#history>div>span:last-child{grid-column:span 2;text-align:left;color:#526c66}#rows .identity{display:grid;grid-template-columns:1fr auto}#rows .identity small:last-child{grid-column:span 2}#uploads p{font-size:13px}}
+#downloads{margin:20px 0 10px;background:white;border:1px solid #d5e3dc;border-radius:14px;padding:15px 18px}
+#downloads b{font-size:16px}#downloads small{display:block;font-size:13px;margin-top:4px}
+#downloads a{background:#145545;color:white;padding:10px 15px;text-decoration:none;border-radius:9px;font-weight:600;font-size:14px;text-align:center}
+#downloads a:hover{background:#103e37}#downloads span{color:#bcf3d5;font-size:12px;font-weight:400}
+#packages{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:690px){#packages{width:100%}#packages a{flex:1;padding:10px 4px}#packages span{display:block}}
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
 <main>
+<div id="downloads" hidden><div class="line">
+<div><b>下载小组版　<small id="version" style="display:inline"></small></b><small>更新前请退出旧版。首次使用时，选择自己的名字即可同步。</small></div>
+<div id="packages"><a href="/download/mac">↓ macOS　<span id="mac"></span></a><a href="/download/windows">↓ Windows　<span id="windows"></span></a></div>
+</div></div>
 <p id="error" role="alert"></p>
 <div id="board" hidden>
 <div class="line"><h1>三人用量</h1><label>统计起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"></label></div>
@@ -107,6 +117,21 @@ function render(){
  el('status').textContent=time(now)+' 更新'
  el('board').hidden=el('tools').hidden=false
 }
+async function downloads(){
+ try{
+  const res=await fetch('/api/downloads')
+  if(!res.ok)return
+  const release=await res.json()
+  el('version').textContent=release.version
+  for(const key of ['mac','windows']){
+   const label=el(key)
+   label.textContent=(key==='mac'?'ZIP':'x64')+' · '+(release[key].size/1048576).toFixed(1)+' MB'
+   label.parentElement.title='SHA-256 '+release[key].sha256
+  }
+  el('downloads').hidden=false
+ }catch{ /* Keep the usage report available if storage is unavailable. */ }
+}
+downloads()
 let sequence=0
 async function refresh(){
 

@@ -53,3 +53,7 @@ go build -trimpath -ldflags="-s -w" -o CodexMeter.exe .
 web 目录下执行 npm ci。创建独立 KV，将其 ID 设为 METER_KV，使用 cf deploy --secrets-file 指向仓库外的私密 JSON。部署文件须保留 BOARD_PASSWORD（看板密码）和 SESSION_KEY（独立生成的高强度随机签名密钥）。改密码时同时更换 SESSION_KEY 使旧登录失效。KEYS 为 JSON 字符串，内容是四个独立随机 32 字节 base64url 无填充密钥组成的数组，顺序为只读和 A/B/C 上传。配对文件为含 Slot（1 至 3）、View、Write 的 JSON。更换部署地址时同时更新 sync.go、mac/App.m 和 index.html。切勿提交密钥或配对文件。
 
 小组版另需配置 Worker 的 INVITE（独立随机值）和 NAMES（三个显示名的 JSON 数组字符串）。私有分发配置包含 Names 数组和 Invite 字段。打包 macOS 时设置 METER_GROUP 指向该配置文件。Windows 可用 python3 package_windows.py 将配置附加到未签名的程序副本。所有带小组配置的程序和配置文件均需保密。
+
+### 登录后下载小组版
+
+在配置好 cf 登录和 METER_KV 的发布电脑上，将两个私有包 CodexMeter-macOS.zip 和 CodexMeter.exe 放入仓库外同一个以 vX.Y.Z 命名的目录。执行 `python3 web/publish-downloads.py /path/to/vX.Y.Z`。脚本核对两端配置，按文件哈希上传两个包，最后更新版本清单。发布后登录总览下载两份文件，与原件逐字节核对。重新发布保留的旧版本目录即可回退。公开构建不含小组配置，不会自动覆盖私有包。

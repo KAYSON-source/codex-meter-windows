@@ -11,6 +11,20 @@ export default {async fetch(req,env,ctx){
  const path=new URL(req.url).pathname
  if(path==='/login'||path==='/logout')return login(req,env,headers)
  if(path==='/'&&req.method==='GET')return new Response(await authenticated(req,env)?page:loginPage,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
+ if(['/api/downloads','/download/mac','/download/windows'].includes(path)){
+  if(!await authenticated(req,env))return reply({},401)
+  if(req.method!=='GET')return reply({},405)
+  const release=await env.DATA.get('installer-current','json')
+  if(!release||!/^v\d+\.\d+\.\d+$/.test(release.version))return reply({},503)
+  if(path==='/api/downloads')return reply(release)
+  const mac=path==='/download/mac'
+  const file=mac?release.mac:release.windows
+  const body=await env.DATA.get('installer-'+file.sha256,'stream')
+  if(!body)return new Response('下载暂不可用，请稍后重试。',{status:503,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}})
+  const name='CodexMeter-'+release.version+(mac?'-macOS.zip':'-Windows-x64.exe')
+  return new Response(body,{headers:{...headers,'Content-Type':mac?'application/zip':'application/octet-stream',
+   'Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'}})
+ }
  if(!env.KEYS)return reply({},503)
  const keys=JSON.parse(env.KEYS)
  const key=req.headers.get('Authorization')
