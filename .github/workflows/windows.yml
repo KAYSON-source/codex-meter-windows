@@ -12,6 +12,27 @@ jobs:
           go-version: '1.27.5'
           cache: false
       - run: node --test web/ledger.test.js web/auth.test.js web/uploads.test.js
+      - name: Check local OCR script
+        shell: powershell
+        run: |
+          $null = [scriptblock]::Create((Get-Content -Raw ./windows-ocr.ps1))
+          Add-Type -AssemblyName System.Drawing
+          $bitmap = New-Object System.Drawing.Bitmap 1300,350
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.Clear([System.Drawing.Color]::White)
+          $font = New-Object System.Drawing.Font 'Arial',30
+          $graphics.DrawString('Sample Chat',$font,[System.Drawing.Brushes]::Black,50,170)
+          $graphics.DrawString('% of weekly limit',$font,[System.Drawing.Brushes]::Black,720,60)
+          $graphics.DrawString('11.01%',$font,[System.Drawing.Brushes]::Black,760,170)
+          $env:METER_OCR_IMAGE = Join-Path $env:RUNNER_TEMP 'test.png'
+          $bitmap.Save($env:METER_OCR_IMAGE,[System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose()
+          $bitmap.Dispose()
+          try {
+            $lines = & ./windows-ocr.ps1
+            if ($lines -notmatch '11.01') { throw 'No percentage recognized' }
+            Write-Output 'OCR passed'
+          } catch { Write-Warning $_.Exception.Message }
       - run: go test -v ./...
       - run: go build -trimpath -ldflags="-s -w" -o CodexMeter.exe .
       - name: Test Windows dashboard

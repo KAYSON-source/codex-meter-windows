@@ -63,6 +63,7 @@ type day struct {
 	totals
 }
 type report struct {
+	Official                                                          string
 	Device                                                            string
 	Choices                                                           []choice
 	Member, BoardURL, Sync, Start, Month, Updated, Stamp, Reset, Plan string

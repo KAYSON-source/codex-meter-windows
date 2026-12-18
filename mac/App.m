@@ -49,6 +49,12 @@
     NSURL *url=action.request.URL;
     if ([url.scheme isEqual:@"about"] || !url) { decision(WKNavigationActionPolicyAllow); return; }
     decision(WKNavigationActionPolicyCancel);
+    if ([url.scheme isEqual:@"meter"] && [url.host isEqual:@"folder"]) {
+        NSURL *root=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+        NSURL *dir=[root URLByAppendingPathComponent:@"Codex Meter/Top chats" isDirectory:YES];
+        [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        [NSWorkspace.sharedWorkspace openURL:dir]; return;
+    }
     if ([url.scheme isEqual:@"https"]) { [self board:nil]; return; }
     if ([url.scheme isEqual:@"meter"] && [url.host isEqual:@"sync"]) { [self refresh:@"sync"];return; }
     if (![url.scheme isEqual:@"meter"] || ![url.host isEqual:@"choose"] || self.task) return;

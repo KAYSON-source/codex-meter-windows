@@ -15,6 +15,8 @@ cp THIRD_PARTY_LICENSE.txt "$res/"
 clang -fobjc-arc mac/Icon.m -framework Cocoa -o "$tmp/icon"
 (cd "$tmp"; ./icon; iconutil -c icns Meter.iconset -o "$res/Meter.icns")
 clang -fobjc-arc -arch x86_64 -arch arm64 -mmacosx-version-min=13.0 mac/App.m -framework Cocoa -framework WebKit -o "$bin/CodexMeter"
+clang -fobjc-arc -arch x86_64 -arch arm64 -mmacosx-version-min=13.0 mac/ReadUsage.m -framework Foundation -framework Vision -framework CoreGraphics -o "$bin/meter-ocr"
+codesign --force -s - "$bin/meter-ocr"
 for arch in arm64 amd64; do
   CGO_ENABLED=0 GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "$tmp/$arch" .
 done

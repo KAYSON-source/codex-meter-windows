@@ -22,7 +22,7 @@ const since = "2026-12-17"
 
 var zone = time.FixedZone("KST", 9*3600)
 
-const clientVersion = "v0.8.0"
+const clientVersion = "v0.9.0"
 
 type usageEvent struct {
 	ID     string `json:"id"`

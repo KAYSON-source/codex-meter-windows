@@ -31,6 +31,7 @@ func main() {
 	}
 	r := scan(home, time.Now())
 	publish(&r, force)
+	importOfficial(&r, home)
 	if err := page.Execute(os.Stdout, r); err != nil {
 		log.Fatal(err)
 	}

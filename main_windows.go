@@ -59,9 +59,17 @@ func main() {
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 256)
+			if r.PostFormValue("folder") == "1" {
+				if os.MkdirAll(officialFolder(), 0700) == nil {
+					exec.Command("explorer.exe", officialFolder()).Start()
+				}
+				http.Redirect(w, r, path, http.StatusSeeOther)
+				return
+			}
 			if r.PostFormValue("sync") == "1" {
 				cache = scan(home, time.Now())
 				publish(&cache, true)
+				importOfficial(&cache, home)
 				updated = time.Now()
 				http.Redirect(w, r, path, http.StatusSeeOther)
 				return
@@ -72,6 +80,7 @@ func main() {
 			}
 			cache = scan(home, time.Now())
 			publish(&cache, true)
+			importOfficial(&cache, home)
 			updated = time.Now()
 			http.Redirect(w, r, path, http.StatusSeeOther)
 			return
@@ -79,6 +88,7 @@ func main() {
 		if time.Since(updated) > 5*time.Second {
 			cache = scan(home, time.Now())
 			publish(&cache, false)
+			importOfficial(&cache, home)
 			updated = time.Now()
 		}
 		page.Execute(w, cache)
@@ -92,6 +102,7 @@ func main() {
 				if _, e := load(location()); e == nil {
 					cache = scan(home, time.Now())
 					publish(&cache, false)
+					importOfficial(&cache, home)
 					updated = time.Now()
 				}
 			}
