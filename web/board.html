@@ -5,7 +5,7 @@
 @media(max-width:690px){header,main{padding:0 18px}header{height:68px}b{font-size:17px}section{gap:12px;grid-template-columns:1fr 1fr;padding:17px 0}section div:first-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between}article{padding:20px;display:block}article strong{font-size:34px}strong{font-size:25px}small,p{font-size:13px}h1{margin:22px 0 4px;font-size:26px}#status{display:none}button{padding:6px 9px}}
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
-<main><div id="gate"><h1>三人用量看板</h1><p>首次使用，请在小组版 Codex Meter 里选择自己的名字，点击「打开三人看板」。这台浏览器会记住你。</p><details><summary>使用旧版</summary><label>选择 .meter 文件<input id="file" type="file"></label></details></div>
+<main>
 <p id="error" role="alert"></p>
 <div id="board" hidden>
 <div class="line"><h1>三人用量</h1><label>统计起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"></label></div>
@@ -20,9 +20,11 @@
 const el=id=>document.getElementById(id),date=t=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(5,16).replace('T',' ')
 const pct=x=>x==null?'—':Number(x.toFixed(2))+'%'
 const colors=['#15765a','#3467b7','#ab581e']
-let data,view=localStorage.view||sessionStorage.view,slot=Number(localStorage.slot||sessionStorage.slot)
-const link=location.hash.match(/^#([A-Za-z0-9_-]{43})\.([123])$/)
-if(link){view=link[1];slot=Number(link[2]);history.replaceState(null,'','/')}
+const member=location.hash.match(/^#[A-Za-z0-9_-]{43}\.([123])$/)?.[1]
+if(member)localStorage.slot=member
+if(location.hash)history.replaceState(null,'','/')
+localStorage.removeItem('view');sessionStorage.removeItem('view')
+let data,slot=Number(localStorage.slot)
 const units=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2})
 function render(){
  const {out,active,now,status,unassigned,accountWeek,accountMonth,cutoff}=data
@@ -34,22 +36,25 @@ function render(){
  document.querySelectorAll('#rows b').forEach((name,i)=>{name.lastChild.textContent=i===3?'未归属':data.names[i]+(slot===i+1?' · 我':'')})
  el('note').textContent='所选范围内账号合计 · 本周 '+pct(accountWeek)+' · 本月折算 '+pct(accountMonth)+'。横线表示无法核对，不等于零。'
  el('status').textContent=time(now)+' 更新'
- el('board').hidden=el('tools').hidden=false;el('gate').hidden=true
+ el('board').hidden=el('tools').hidden=false
 }
 let sequence=0
 async function refresh(){
- if(!view)return
+
  try{
- const id=++sequence;const res=await fetch('/api/report?start='+encodeURIComponent(el('start').value),{headers:{Authorization:'Bearer '+view}})
+ const id=++sequence;const res=await fetch('/api/report?start='+encodeURIComponent(el('start').value))
+ if(res.status===401){location.replace('/');return}
  if(!res.ok)throw Error()
- const incoming=await res.json();if(id!==sequence)return;data=incoming;render();localStorage.view=view;localStorage.slot=slot;el('error').textContent=''
- }catch{el('error').textContent='更新失败，请从小组版重新打开看板。'}
+ const incoming=await res.json();if(id!==sequence)return;data=incoming;render();el('error').textContent=''
+ }catch{el('error').textContent='更新失败，请刷新重试。'}
 }
-el('file').onchange=async e=>{
- try{const f=e.target.files[0];if(!f||f.size>1024)throw Error()
- const p=JSON.parse(await f.text());if(!p.View)throw Error();view=p.View;slot=p.Slot;await refresh()
- }catch{el('error').textContent='请选择有效的配对文件。'}e.target.value=''
+el('exit').onclick=async()=>{
+ try{
+  const res=await fetch('/logout',{method:'POST'})
+  if(!res.ok)throw Error()
+  localStorage.removeItem('slot');location.replace('/')
+ }catch{el('error').textContent='退出失败，请重试。'}
 }
-el('exit').onclick=()=>{localStorage.removeItem("view");localStorage.removeItem("slot");sessionStorage.clear();location.reload()}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 el('refresh').onclick=refresh;el('start').onchange=()=>{if(!el('start').value||!el('start').validity.valid)el('start').value='2026-12-17';refresh()};refresh();setInterval(refresh,60000)
 </script></html>
