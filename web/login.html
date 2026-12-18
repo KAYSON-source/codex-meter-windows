@@ -17,8 +17,10 @@ button{background:#145848;color:white;border:0;cursor:pointer}button:disabled{op
 <button>进入看板</button><p role="alert"></p></form></main>
 <script>
 const form=document.querySelector('form'),field=document.querySelector('input'),button=document.querySelector('button'),error=document.querySelector('p')
-const slot=location.hash.match(/^#[A-Za-z0-9_-]{43}\.([123])$/)?.[1]
-if(slot) localStorage.slot=slot
+const localDevice=location.hash.match(/^#device-([a-f0-9]{8})$/)?.[1]
+if(localDevice) localStorage.meterDevice=localDevice
+if(location.hash&&!localDevice) localStorage.removeItem('meterDevice')
+localStorage.removeItem('slot')
 if(location.hash) history.replaceState(null,'','/')
 localStorage.removeItem('view');sessionStorage.removeItem('view')
 form.onsubmit=async e=>{

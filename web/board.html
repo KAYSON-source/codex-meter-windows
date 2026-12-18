@@ -33,11 +33,13 @@
 const el=id=>document.getElementById(id),date=t=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(5,16).replace('T',' ')
 const pct=x=>x==null?'—':Number(x.toFixed(2))+'%'
 const colors=['#15765a','#3467b7','#ab581e']
-const member=location.hash.match(/^#[A-Za-z0-9_-]{43}\.([123])$/)?.[1]
-if(member)localStorage.slot=member
+const localDevice=location.hash.match(/^#device-([a-f0-9]{8})$/)?.[1]
+if(localDevice) localStorage.meterDevice=localDevice
+if(location.hash&&!localDevice) localStorage.removeItem('meterDevice')
+localStorage.removeItem('slot')
 if(location.hash)history.replaceState(null,'','/')
 localStorage.removeItem('view');sessionStorage.removeItem('view')
-let data,slot=Number(localStorage.slot)
+let data
 const units=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2})
 const resultText={moved:'已更正成员',rebound:'已更换设备',saved:'更新成功',linked:'已绑定旧记录',imported:'旧版最后快照',duplicate:'重复已跳过',empty:'等待用量',wrongMember:'设备属于其他成员',wrongDevice:'成员已绑定其他设备',copied:'跨成员重复',partial:'日志不完整',stale:'拒绝旧快照'}
 const deviceLabel=s=>!s?.device?'旧版 · 未识别':s.platform+' · '+s.device
@@ -89,7 +91,7 @@ function render(){
  el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，含网页与其他设备</small>':'等待新版客户端同步')+'</div>'
  const stat=(title,v,w,c)=>'<div><small>'+title+'</small><strong>'+pct(v)+'</strong>'+(w!=null?'<small>套餐加权 '+units(w)+'<br>积分等价 '+units(c)+'</small>':'')+'</div>'
  el('rows').innerHTML=[...out,unassigned].map(({w,m,at,week,month,weekCredits,monthCredits,partial},i)=>'<section style="--color:'+(colors[i]||'#888')+'"><div><b><span class="badge"></span>成员</b><small style="display:block">'+(i===3?'不计入个人':at?time(at)+(partial?' 存在漏读':' 同步'):'等待新版同步')+'</small></div>'+stat('本周额度估算',w,week,weekCredits)+stat('本月折算',m,month,monthCredits)+'</section>').join('')
- document.querySelectorAll('#rows b').forEach((name,i)=>{name.lastChild.textContent=i===3?'未归属':data.names[i]+(slot===i+1?' · 我':'')})
+ document.querySelectorAll('#rows b').forEach((name,i)=>{name.lastChild.textContent=i===3?'未归属':data.names[i]+(localStorage.meterDevice && data.sources[i]?.device===localStorage.meterDevice?' · 本机':'')})
  document.querySelectorAll('#rows section').forEach((section,i)=>{
   if(i===3)return
   const info=section.firstElementChild,src=data.sources[i]
@@ -119,7 +121,7 @@ el('exit').onclick=async()=>{
  try{
   const res=await fetch('/logout',{method:'POST'})
   if(!res.ok)throw Error()
-  localStorage.removeItem('slot');location.replace('/')
+  localStorage.removeItem('meterDevice');location.replace('/')
  }catch{el('error').textContent='退出失败，请重试。'}
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})

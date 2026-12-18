@@ -70,7 +70,9 @@ func main() {
 				http.Error(w, "无法切换成员，请返回检查网络后重试。", 502)
 				return
 			}
-			updated = time.Time{}
+			cache = scan(home, time.Now())
+			publish(&cache, true)
+			updated = time.Now()
 			http.Redirect(w, r, path, http.StatusSeeOther)
 			return
 		}

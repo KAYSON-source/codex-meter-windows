@@ -24,3 +24,16 @@ func TestSelectMember(t *testing.T) {
 		t.Fatal("invalid slot")
 	}
 }
+
+func TestSelectedUserVisible(t *testing.T) {
+	var b bytes.Buffer
+	r := report{Member: "Two", Choices: []choice{{1, "One"}, {2, "Two"}, {3, "Three"}}, Sync: "uploaded", BoardURL: "https://example.org/#device-abcdef12"}
+	if err := page.Execute(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"你是哪位用户？", "One", "✓ Two", "Three", "uploaded", "查看三人总览", "device-abcdef12"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatal(want)
+		}
+	}
+}

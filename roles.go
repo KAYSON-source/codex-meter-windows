@@ -74,7 +74,7 @@ func decorate(r *report) {
 		r.Choices = append(r.Choices, choice{i + 1, n})
 	}
 	if p, e := load(location()); e == nil {
-		r.BoardURL = fmt.Sprintf("%s/#%s.%d", board, p.View, p.Slot)
+		r.BoardURL = board + "/"
 		if len(g.Names) == 3 {
 			r.Member = g.Names[p.Slot-1]
 		}

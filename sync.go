@@ -164,6 +164,7 @@ func publish(r *report, force bool) {
 		return
 	}
 	r.Device = id[:8]
+	r.BoardURL = board + "/#device-" + r.Device
 	r.Check = "请在网页输入密码查看分摊"
 	label := name + " · " + r.Device + " · "
 	var last syncState

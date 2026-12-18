@@ -13,7 +13,7 @@
     NSMenuItem *root = [bar addItemWithTitle:@"Codex Meter" action:nil keyEquivalent:@""];
     NSMenu *menu = [NSMenu new];
     root.submenu = menu;
-    [menu addItemWithTitle:@"打开三人看板" action:@selector(board:) keyEquivalent:@"b"].target = self;
+    [menu addItemWithTitle:@"查看三人总览" action:@selector(board:) keyEquivalent:@"b"].target = self;
 
     [menu addItemWithTitle:@"刷新月报" action:@selector(refresh:) keyEquivalent:@"r"].target = self;
     [menu addItemWithTitle:@"关闭窗口" action:@selector(performClose:) keyEquivalent:@"w"];
@@ -40,10 +40,9 @@
 }
 - (void)board:(id)sender {
     NSURL *dir=[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    NSData *bytes=[NSData dataWithContentsOfURL:[dir URLByAppendingPathComponent:@"Codex Meter/device.meter"]];
-    NSDictionary *p=bytes?[NSJSONSerialization JSONObjectWithData:bytes options:0 error:nil]:nil;
-    if (!p[@"View"]) return;
-    NSString *address=[NSString stringWithFormat:@"https://codex-meter-trio.xmwhy66.workers.dev/#%@.%@",p[@"View"],p[@"Slot"]];
+    NSString *device=[NSString stringWithContentsOfURL:[dir URLByAppendingPathComponent:@"Codex Meter/installation.id"] encoding:NSUTF8StringEncoding error:nil];
+    NSString *address=@"https://codex-meter-trio.xmwhy66.workers.dev/";
+    if(device.length==32) address=[address stringByAppendingFormat:@"#device-%@",[device substringToIndex:8]];
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:address]];
 }
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decision {
@@ -64,7 +63,7 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             self.task=nil;
             self.window.title=@"Codex Meter";
-            if(ok){[self refresh:nil];return;}
+            if(ok){[self refresh:@"sync"];return;}
             NSAlert *alert=[NSAlert new];alert.messageText=@"未能选择成员，请检查网络后重试。";[alert runModal];
         });
     });
