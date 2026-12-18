@@ -6,10 +6,11 @@ nav{margin:22px 0}nav a,nav button,.board{display:inline-block;border:1px solid 
 <header><b><i>&gt;_</i>Codex Meter</b><small>● 本地运行　每分钟刷新</small></header>
 {{if .Choices}}
 {{if .Member}}<details><summary>当前成员 · {{.Member}}　切换身份</summary>{{end}}
-<nav><b>你是谁？</b><p>选自己的名字，自动同步每半小时的两项工作量和账号额度范围。每个人只选一台电脑，选错会覆盖对方的记录。</p>
+<nav><b>你是谁？</b><p>选自己的名字，自动同步每半小时的两项工作量和账号额度范围。每个人只选一台电脑，首次同步会绑定本机，冲突时保留原记录。</p>
 {{if mac}}{{range .Choices}}<a href="meter://choose/{{.ID}}">{{.Name}}</a>{{end}}{{else}}<form method="post">{{range .Choices}}<button name="role" value="{{.ID}}">{{.Name}}</button>{{end}}</form>{{end}}</nav>
 {{if .Member}}</details>{{end}}{{end}}
 {{if .BoardURL}}<a class="board" href="{{.BoardURL}}" target="{{if mac}}_self{{else}}_blank{{end}}" rel="noreferrer">打开三人看板 ↗</a>{{end}}
+{{if .Device}}{{if mac}}<a class="board" href="meter://sync">立即同步</a>{{else}}<form method="post" style="display:inline"><button class="board" name="sync" value="1">立即同步</button></form>{{end}}{{end}}
 <h1>{{.Month}} · 本机月报</h1>
 <p>{{.Sync}}　·　月统计自 {{.Start}} 起（韩国时间）</p>
 {{if .Mixed}}<em>本月出现多个套餐。仅统计最近套餐的记录，其他套餐已排除。</em>{{end}}

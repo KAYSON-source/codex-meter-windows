@@ -14,7 +14,8 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) == 2 {
+	force := len(os.Args) == 2 && os.Args[1] == "--sync"
+	if len(os.Args) == 2 && !force {
 		if err := pair(os.Args[1]); err != nil {
 			log.Fatal(err)
 		}
@@ -29,7 +30,7 @@ func main() {
 		home = filepath.Join(u, ".codex")
 	}
 	r := scan(home, time.Now())
-	publish(&r)
+	publish(&r, force)
 	if err := page.Execute(os.Stdout, r); err != nil {
 		log.Fatal(err)
 	}

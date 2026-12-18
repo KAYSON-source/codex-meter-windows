@@ -4,8 +4,8 @@
 <key>CFBundleIdentifier</key><string>com.github.kayson-source.codex-meter</string>
 <key>CFBundleName</key><string>Codex Meter</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.6.0</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>CFBundleIconFile</key><string>Meter</string>
 <key>NSHighResolutionCapable</key><true/>

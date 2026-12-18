@@ -3,6 +3,16 @@
 <style>
 *{box-sizing:border-box}body{margin:0;color:#163934;background:#f4f7f5;font:15px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header,main{max-width:1030px;margin:auto;padding:0 30px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{height:82px;border-bottom:1px solid #cadad4}b{font-size:19px}i{background:#174f45;color:#a5e6b9;padding:6px 9px;border-radius:9px;font:bold 17px monospace;margin-right:10px}button,label,input{font:inherit;cursor:pointer;color:inherit}button,input{background:white;border:1px solid #c8d6d2;padding:7px 13px;border-radius:8px}button:hover{background:#e3eee8}h1{margin:36px 0 20px;font-size:31px;letter-spacing:-1px}small,p,footer{color:#526c66;font-size:14px}#gate{max-width:450px;margin:12vh auto;text-align:center}#gate label{display:inline-block;background:#145848;color:white;padding:13px 24px;border-radius:10px;margin:15px 0}#gate input{position:absolute;opacity:0;width:1px}#gate label:focus-within{outline:3px solid #4c9887}section{border-top:1px solid #cedbd7;padding:24px 0;display:grid;grid-template-columns:1fr 1.25fr 1.25fr;gap:42px;align-items:center}strong{font-size:30px;letter-spacing:-1px;display:block}article{background:#103f39;color:#fff;border-radius:20px;padding:24px 30px;margin:12px 0 28px;display:flex;gap:35px;align-items:center}article small{color:#c6e3d9}article strong{font-size:44px;color:#b8f3c6}article div:last-child{flex:1}progress{width:100%;height:12px;accent-color:var(--color,#75ce94)}.badge{display:inline-block;width:12px;height:12px;background:var(--color);border-radius:50%;margin-right:9px}footer{margin-bottom:35px;border-top:1px solid #c8d6d2;padding-top:18px}#error{color:#933921}#status{font-size:13px}#refresh{margin-left:6px}#who{color:#297061}input[type=date]{max-width:165px}summary{cursor:pointer} [hidden]{display:none!important}
 @media(max-width:690px){header,main{padding:0 18px}header{height:68px}b{font-size:17px}section{gap:12px;grid-template-columns:1fr 1fr;padding:17px 0}section div:first-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between}article{padding:20px;display:block}article strong{font-size:34px}strong{font-size:25px}small,p{font-size:13px}h1{margin:22px 0 4px;font-size:26px}#status{display:none}button{padding:6px 9px}}
+#uploads{border-top:1px solid #cadad4;padding:24px 0}
+#uploads h2{font-size:21px;margin:0}
+#uploads select{background:white;color:inherit;font:inherit;padding:7px 12px;border:1px solid #cadad4;border-radius:8px}
+#history{margin:12px 0}#history>div{display:grid;grid-template-columns:1.1fr 1fr 1.45fr 1.5fr 1fr;gap:12px;padding:13px 0;border-bottom:1px solid #dce5e1;align-items:center}
+#history>div>span:last-child{text-align:right}
+#history .warn{color:#994522}#history .good{color:#12704e}
+#history .head{font-size:13px;color:#526c66}
+#history code{font-size:13px}
+#rows .identity{display:block}#rows .identity small{display:block;line-height:1.75}
+@media(max-width:690px){#history>div{grid-template-columns:1fr 1fr;gap:4px;font-size:14px}#history>div.head{display:none}#history>div>span:nth-child(even){text-align:right}#history>div>span:last-child{grid-column:span 2;text-align:left;color:#526c66}#rows .identity{display:grid;grid-template-columns:1fr auto}#rows .identity small:last-child{grid-column:span 2}#uploads p{font-size:13px}}
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
 <main>
@@ -10,6 +20,9 @@
 <div id="board" hidden>
 <div class="line"><h1>三人用量</h1><label>统计起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"></label></div>
 <p id="range"></p><article id="account"></article><div id="rows"></div>
+<div id="uploads"><div class="line"><h2>上传记录</h2><select id="filter" aria-label="按成员筛选"><option value="0">全部成员</option></select></div>
+<p>最近 60 条 · 韩国时间 · 工作量是上传时的周累计值，不逐条相加。无变化时只检查连接。</p>
+<div id="requests"></div><div id="history"></div><button id="more" hidden>展开更多</button></div>
 <footer><div id="note"></div>
 <details><summary>工作量、额度和未归属怎么算？</summary>
 <p>套餐加权用于分摊，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
@@ -26,6 +39,49 @@ if(location.hash)history.replaceState(null,'','/')
 localStorage.removeItem('view');sessionStorage.removeItem('view')
 let data,slot=Number(localStorage.slot)
 const units=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2})
+const resultText={moved:'已更正成员',rebound:'已更换设备',saved:'更新成功',linked:'已绑定旧记录',imported:'旧版最后快照',duplicate:'重复已跳过',empty:'等待用量',wrongMember:'设备属于其他成员',wrongDevice:'成员已绑定其他设备',copied:'跨成员重复',partial:'日志不完整',stale:'拒绝旧快照'}
+const deviceLabel=s=>!s?.device?'旧版 · 未识别':s.platform+' · '+s.device
+let expanded=false
+function renderHistory(){
+ const pending=el('requests')
+ pending.replaceChildren()
+ for(const req of data.requests||[]){
+  const label=deviceLabel(req)
+  const target=data.names[req.slot-1]
+  const description=req.from?'将 '+label+' 的历史从 '+data.names[req.from-1]+' 移到 '+target:'将 '+target+' 的设备更换为 '+label
+  const button=document.createElement('button')
+  button.textContent=description
+  button.onclick=async()=>{
+   if(!confirm(description+'？请先确认设备编号。旧设备将无法再写入此位置。'))return
+   button.disabled=true
+   try{
+    const res=await fetch('/api/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot:req.slot,ticket:req.ticket})})
+    if(!res.ok)throw Error()
+    await refresh()
+   }catch{button.disabled=false;el('error').textContent='申请已变化或登录过期，请刷新后重新核对。'}
+  }
+  pending.append(button)
+ }
+ const filter=el('filter')
+ if(filter.options.length===1)data.names.forEach((n,i)=>filter.add(new Option(n,String(i+1))))
+ const events=data.history.filter(e=>!Number(filter.value)||e.slot===Number(filter.value))
+ el('history').innerHTML='<div class="head"><span>时间</span><span>成员</span><span>设备</span><span>结果</span><span>周工作量</span></div>'
+ for(const e of events.slice(0,expanded?60:6)){
+  const line=document.createElement('div')
+  const cells=[time(e.at),data.names[e.slot-1],deviceLabel(e),(resultText[e.status]||'未确认')+(e.repeats>1?' ×'+e.repeats:''),(innerWidth<=690?'周工作量 ':'')+units(e.weight)]
+  cells.forEach((text,i)=>{
+   const cell=document.createElement('span');cell.textContent=text
+   if(i===3)cell.className=['saved','linked'].includes(e.status)?'good':['duplicate','imported','empty'].includes(e.status)?'':'warn'
+   line.append(cell)
+  })
+  el('history').append(line)
+ }
+ if(!events.length)el('history').textContent='该成员暂无上传记录。打开小组版，选择名字后点击「立即同步」。'
+ el('more').hidden=events.length<=6
+ el('more').textContent=expanded?'收起':'展开更多'
+}
+el('more').onclick=()=>{expanded=!expanded;renderHistory()}
+el('filter').onchange=()=>{expanded=false;renderHistory()}
 function render(){
  const {out,active,now,status,unassigned,accountWeek,accountMonth,cutoff}=data
  el('start').max=date(now)
@@ -34,6 +90,17 @@ function render(){
  const stat=(title,v,w,c)=>'<div><small>'+title+'</small><strong>'+pct(v)+'</strong>'+(w!=null?'<small>套餐加权 '+units(w)+'<br>积分等价 '+units(c)+'</small>':'')+'</div>'
  el('rows').innerHTML=[...out,unassigned].map(({w,m,at,week,month,weekCredits,monthCredits,partial},i)=>'<section style="--color:'+(colors[i]||'#888')+'"><div><b><span class="badge"></span>成员</b><small style="display:block">'+(i===3?'不计入个人':at?time(at)+(partial?' 存在漏读':' 同步'):'等待新版同步')+'</small></div>'+stat('本周额度估算',w,week,weekCredits)+stat('本月折算',m,month,monthCredits)+'</section>').join('')
  document.querySelectorAll('#rows b').forEach((name,i)=>{name.lastChild.textContent=i===3?'未归属':data.names[i]+(slot===i+1?' · 我':'')})
+ document.querySelectorAll('#rows section').forEach((section,i)=>{
+  if(i===3)return
+  const info=section.firstElementChild,src=data.sources[i]
+  info.className='identity'
+  if(!src){info.querySelector('small').textContent='尚未连接';return}
+  info.querySelector('small').textContent=deviceLabel(src)
+  const detail=document.createElement('small')
+  detail.textContent='检查 '+time(src.seen)+' · 上传 '+(src.at?time(src.at):'暂无')+(out[i].partial?' · 存在漏读':'')
+  info.append(detail)
+ })
+ renderHistory()
  el('note').textContent='所选范围内账号合计 · 本周 '+pct(accountWeek)+' · 本月折算 '+pct(accountMonth)+'。横线表示无法核对，不等于零。'
  el('status').textContent=time(now)+' 更新'
  el('board').hidden=el('tools').hidden=false

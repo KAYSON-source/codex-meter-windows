@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
+
 	"time"
 )
 
@@ -38,8 +38,7 @@ func main() {
 	}
 	path := fmt.Sprintf("/%x", id)
 	url := "http://" + l.Addr().String() + path
-	var last atomic.Int64
-	last.Store(time.Now().Unix())
+
 	var mu sync.Mutex
 	var cache report
 	var updated time.Time
@@ -48,7 +47,7 @@ func main() {
 			http.NotFound(w, r)
 			return
 		}
-		last.Store(time.Now().Unix())
+
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -60,6 +59,13 @@ func main() {
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 256)
+			if r.PostFormValue("sync") == "1" {
+				cache = scan(home, time.Now())
+				publish(&cache, true)
+				updated = time.Now()
+				http.Redirect(w, r, path, http.StatusSeeOther)
+				return
+			}
 			if selectRole(r.PostFormValue("role")) != nil {
 				http.Error(w, "无法切换成员，请返回检查网络后重试。", 502)
 				return
@@ -70,20 +76,27 @@ func main() {
 		}
 		if time.Since(updated) > 5*time.Second {
 			cache = scan(home, time.Now())
-			publish(&cache)
+			publish(&cache, false)
 			updated = time.Now()
 		}
 		page.Execute(w, cache)
 	})}
 	go func() {
-		for range time.Tick(15 * time.Second) {
-			if time.Now().Unix()-last.Load() > 210 {
-				server.Close()
-				return
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			mu.Lock()
+			if time.Since(updated) > 45*time.Second {
+				if _, e := load(location()); e == nil {
+					cache = scan(home, time.Now())
+					publish(&cache, false)
+					updated = time.Now()
+				}
 			}
+			mu.Unlock()
 		}
 	}()
-	fmt.Println("Codex Meter | Local dashboard\n", url, "\nKeep this window open. Close it to quit.")
+	fmt.Println("Codex Meter | Local dashboard\n", url, "\nSync stays active while this window is open. Close it to quit.")
 	exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url).Start()
 	server.Serve(l)
 }

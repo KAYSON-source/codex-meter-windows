@@ -51,6 +51,7 @@
     if ([url.scheme isEqual:@"about"] || !url) { decision(WKNavigationActionPolicyAllow); return; }
     decision(WKNavigationActionPolicyCancel);
     if ([url.scheme isEqual:@"https"]) { [self board:nil]; return; }
+    if ([url.scheme isEqual:@"meter"] && [url.host isEqual:@"sync"]) { [self refresh:@"sync"];return; }
     if (![url.scheme isEqual:@"meter"] || ![url.host isEqual:@"choose"] || self.task) return;
     NSTask *task=[NSTask new];
     task.executableURL=[NSBundle.mainBundle URLForAuxiliaryExecutable:@"meter-report"];
@@ -72,6 +73,7 @@
     if (self.task) return;
     NSTask *task = [NSTask new];
     task.executableURL = [NSBundle.mainBundle URLForAuxiliaryExecutable:@"meter-report"];
+    if ([sender isEqual:@"sync"]) {task.arguments=@[@"--sync"]; self.window.title=@"正在核对上传…";}
     NSPipe *pipe = [NSPipe pipe];
     task.standardOutput = pipe;
     self.task = task;
@@ -83,7 +85,7 @@
             if (task.terminationStatus == 0) html = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            self.task = nil;
+            self.task = nil; self.window.title=@"Codex Meter";
             [self.view loadHTMLString:html ?: @"无法生成月报，请按 ⌘R 重试。" baseURL:nil];
         });
     });

@@ -4,7 +4,10 @@ import page from './board.html?raw'
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
 const reply=(obj,status=200)=>Response.json(obj,{status,headers})
 import {clean,ledger} from './ledger.js'
-export default {async fetch(req,env){
+export {UploadLog} from './store.js'
+import {digest,fingerprint,accepted} from './uploads.js'
+export default {async fetch(req,env,ctx){
+ const log=()=>ctx.exports.UploadLog.getByName('team')
  const path=new URL(req.url).pathname
  if(path==='/login'||path==='/logout')return login(req,env,headers)
  if(path==='/'&&req.method==='GET')return new Response(await authenticated(req,env)?page:loginPage,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
@@ -17,25 +20,41 @@ export default {async fetch(req,env){
   return reply({Slot:id,View:keys[0],Write:keys[id]})
  }
  const slot=keys.findIndex(k=>key==='Bearer '+k)
+ if(path==='/api/approve'&&req.method==='POST'){
+  if(!await authenticated(req,env)||req.headers.get('Origin')!==new URL(req.url).origin)return reply({},403)
+  if(!(Number(req.headers.get('Content-Length')||Infinity)<=256))return reply({},413)
+  const body=await req.json().catch(()=>null)
+  if(![1,2,3].includes(body?.slot)||typeof body.ticket!=='string')return reply({},400)
+  const ok=await log().approve(body.slot,body.ticket)
+  return reply({ok},ok?200:409)
+ }
  if(path==='/api/report'&&req.method==='GET'){
   if(!await authenticated(req,env)){
    // Legacy desktop clients expect a status and exactly three entries.
    if(slot===0)return reply({status:'请在网页输入密码查看分摊',out:[{},{},{}]})
    return reply({},401)
   }
-  const devices=await Promise.all([1,2,3].map(i=>env.DATA.get('v6-device'+i,'json')))
+  const {devices,sources,history,requests}=await log().report()
   const now=Date.now()
   const start=new URL(req.url).searchParams.get('start')||'2026-12-17'
   if(!/^20[0-9][0-9]-\d\d-\d\d$/.test(start)||start<'2026-12-17')return reply({},400)
-  return reply({...ledger(devices,now,start),now,names:env.NAMES?JSON.parse(env.NAMES):["A","B","C"]})
+  return reply({...ledger(devices,now,start),sources,history,requests,now,names:env.NAMES?JSON.parse(env.NAMES):["A","B","C"]})
  }
  if(slot<0)return reply({},401)
  if(path==='/api/sync'&&req.method==='POST'&&slot>0){
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=2097152))return reply({},413)
-  let record
-  try{record=clean(await req.json(),Date.now())}catch{return reply({},400)}
-  await env.DATA.put('v6-device'+slot,JSON.stringify(record),{expirationTtl:3888000})
-  return reply({slot})
+  const id=req.headers.get('X-Meter-Device')||''
+  const platform=id?req.headers.get('X-Meter-OS'):'legacy'
+  if(id&&(!/^[a-f0-9]{32}$/.test(id)||!['macOS','Windows'].includes(platform)))return reply({},400)
+  const text=await req.text()
+  let record=null,probe=''
+  try{
+   const input=JSON.parse(text)
+   if(id&&input.check&&/^[a-f0-9]{64}$/.test(input.check))probe=input.check
+   else if(!id||input.empty!==true)record=clean(input,Date.now())
+  }catch{return reply({},400)}
+  const result=await log().update({slot,id,platform,record,probe,raw:await digest(text),hash:record?await fingerprint(record):''})
+  return reply(result,accepted.has(result.status)||result.status==='resend'?200:409)
  }
  return reply({},403)
 }}
