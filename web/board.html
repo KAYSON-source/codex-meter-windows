@@ -59,7 +59,7 @@
 <footer><p id="changes"></p>
 <details><summary>工作量、额度和未归属怎么算？</summary>
 <p>套餐加权用于分摊，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
-<p>每周按账号重置时间划分。每五分钟合并三端快照，同一段增量只算一次。三端都完成同步且同一周至少有四段可核对时，以套餐加权工作量与百分点比值的第 75 百分位为参照，按套餐权重比例分摊，以上述时段内观察到的额度增量为上限。</p>
+<p>每周按账号重置时间划分。同一段增量只算一次。已采集工作量占比只比较有记录的设备，不能当作账号额度占比。</p>
 <p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p></details>
 <p>韩国时间 · 12 月 17 日起采集。今日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。应用每 5 分钟检查，页面每分钟刷新。</p></footer></div></main>
 <script type="module">
@@ -127,7 +127,7 @@ function draw(){
  el('custom').hidden=period!=='custom'
  for(const btn of el('periods').children)btn.setAttribute('aria-pressed',btn.value===period)
  el('range').textContent=data.status+(data.cutoff?' · 共同检查至 '+time(data.cutoff*1000):'')+' · 规则 '+data.rule
- el('quality').textContent='数据质量 '+p.quality+'　·　额度解释率 '+format(p.rate)+'　·　可核对时段 '+p.windows+'　·　未知模型或用量 '+p.unknown+' 条　·　速度缺失 '+p.assumed+' 条'
+ el('quality').textContent='数据质量 '+p.quality+'　·　额度解释率 '+format(p.rate)+'　·　可核对时段 '+p.windows+ '　·　已结算 '+p.closed+' 个分摊区间　·　未知模型或用量 '+p.unknown+' 条　·　速度缺失 '+p.assumed+' 条'
  el('rows').replaceChildren()
  function put(parent,tag,text){
   const node=document.createElement(tag);node.textContent=text;parent.append(node);return node
@@ -149,7 +149,11 @@ function draw(){
   const stat=put(row,'div',''),work=put(row,'div','')
   put(stat,'small',period==='billing'||period==='month'?'周期预算折算':points?'周额度累计':'本周额度估算')
   put(stat,'strong',amount(i===3?p.left:p.parts[i]))
-  if(i<3)put(stat,'small','占已分摊 '+format(p.share[i]))
+  if(i<3){
+   put(stat,'small','占已分摊 '+format(p.share[i]))
+   const total=p.work.reduce((a,b)=>a+b,0)
+   if(data.out[i].at&&total>0&&data.out.filter(x=>x.at).length>1)put(stat,'small','占已采集工作量 '+format(p.work[i]*100/total))
+  }
   if(i<3){
    const ok=data.out[i].at!=null
    put(work,'small','套餐加权工作量')

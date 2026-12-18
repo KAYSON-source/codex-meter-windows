@@ -1,4 +1,4 @@
-import {price,rules} from './rules.js'
+import {price,rules,day} from './rules.js'
 export function init(sql){
  sql.exec('CREATE TABLE IF NOT EXISTS before8 AS SELECT * FROM state')
  sql.exec('CREATE TABLE IF NOT EXISTS history_before8 AS SELECT * FROM history')
@@ -10,6 +10,7 @@ export function init(sql){
 }
 export function append(sql,slot,record){
  let skipped=0,added=0
+ const late=new Set()
  for(const b of record.bins){
   const [prev]=sql.exec('SELECT body FROM batches WHERE slot=? AND t=? AND r=?',slot,b.t,b.r)
   const row=prev?JSON.parse(prev.body):{...b,e:[]}
@@ -25,8 +26,13 @@ export function append(sql,slot,record){
   row.h=Math.max(row.h,b.h);row.a=Math.max(row.a,b.a)
   const body=JSON.stringify(row)
   if(body===prev?.body)continue
+  const date=day(row.t)
+  if(!late.has(date)&&sql.exec('SELECT 1 FROM settled WHERE k=?',row.r+'/'+date).toArray().length)late.add(date)
   const summary={...row,...price(row,record.plan),e:undefined,revision:rules.at(-1).version}
   sql.exec('INSERT OR REPLACE INTO batches VALUES(?,?,?,?,?,?)',slot,b.t,b.r,record.plan,body,JSON.stringify(summary))
+ }
+ for(const date of late){
+  revise(sql,date+' 补传了历史记录，保留已结算额度，仅更新工作量')
  }
  return {skipped,added}
 }
