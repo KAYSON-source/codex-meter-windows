@@ -1,9 +1,10 @@
+import {readings} from './matches.js'
 import {day} from './rules.js'
 export function validBatch(batch,now){
  const {at,reset,rows}=batch??{}
  return Number.isSafeInteger(at)&&Number.isSafeInteger(reset)&&at<=now+60&&reset>now&&
   at>=reset-604800&&at<reset&&Array.isArray(rows)&&rows.length>0&&rows.length<=200&&
-  rows.every(x=>x&&typeof x.key==='string'&&/^[0-9a-f]{32}$/.test(x.key)&&Number.isInteger(x.bp)&&x.bp>=0&&x.bp<=10000)&&
+  rows.every(x=>x&&typeof x.key==='string'&&/^[0-9a-f]{32}$/.test(x.key)&&Number.isInteger(x.bp)&&x.bp>=0&&x.bp<=10000000)&&
   new Set(rows.map(x=>x.key)).size===rows.length
 }
 export function recordOfficial(sql,slot,id,batch){
@@ -35,7 +36,7 @@ export function reconcile(p,rows){
   // Only compare readings from the same installation. Union overlapping
   // ranges of the same chat so screenshots on two machines count once.
   const ranges=new Map()
-  let invalid=first.conflict||slots.size>1
+  let invalid=samples.some(x=>x.conflict)||slots.size>1
   for(const s of samples){
    const r=ranges.get(s.device)
    if(!r)ranges.set(s.device,{low:s.bp,high:s.bp,count:1})
@@ -43,7 +44,7 @@ export function reconcile(p,rows){
   }
   if(invalid){for(const k of slots)stats[k-1].conflicts++;continue}
   const spans=[...ranges.values()].filter(x=>x.count>1).sort((a,b)=>a.low-b.low)
-  if(!spans.length)continue
+  if(!spans.some(x=>x.high>x.low))continue
   stats[i].compared++
   let high=0
   for(const r of spans){
@@ -79,15 +80,22 @@ export function reconcile(p,rows){
 }
 export function calibrate(sql,report,now,start,end){
  const today=day(now/1000)
- const earliest=Math.min(Date.parse(start+'T00:00:00+09:00')/1000,now/1000-40*86400)
- const all=sql.exec('SELECT slot,device,chat,reset,at,bp FROM observations WHERE at>=? ORDER BY at',earliest-604800).toArray()
+ const earliest=Date.parse('2026-12-17T00:00:00+09:00')/1000
+ const all=readings(sql,earliest-604800)
  const owners=new Map()
  for(const row of all){
   const key=row.chat+'/'+row.reset
   if(!owners.has(key))owners.set(key,new Set())
   owners.get(key).add(row.slot)
  }
- for(const row of all)row.conflict=owners.get(row.chat+'/'+row.reset).size>1
+ for(const row of all)row.conflict||=owners.get(row.chat+'/'+row.reset).size>1
+ const byDay=new Map()
+ for(const row of all){
+  const date=day(row.at)
+  if(!byDay.has(date))byDay.set(date,[])
+  byDay.get(date).push(row)
+ }
+ for(const [date,p] of Object.entries(report.daily||{}))reconcile(p,byDay.get(date)||[])
  for(const [key,p] of Object.entries(report.periods)){
   const filtered=all.filter(x=>{
    const date=day(x.at)

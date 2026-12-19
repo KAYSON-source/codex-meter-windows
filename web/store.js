@@ -1,3 +1,4 @@
+import {saveLinks,reviewShot} from './matches.js'
 import {recordOfficial,calibrate} from './official.js'
 import {ledger} from './ledger.js'
 import {init,append,archived,preferences,revise} from './archive.js'
@@ -16,6 +17,8 @@ export class UploadLog extends DurableObject {
   sql.exec('CREATE TABLE IF NOT EXISTS history(seq INTEGER PRIMARY KEY, slot INTEGER, device TEXT, platform TEXT, at INTEGER, stamp INTEGER, status TEXT, repeats INTEGER, weight REAL)')
   sql.exec('CREATE TABLE IF NOT EXISTS requests(slot INTEGER PRIMARY KEY, id TEXT, platform TEXT, ticket TEXT, issued INTEGER)')
   sql.exec('CREATE TABLE IF NOT EXISTS ai_jobs(ticket TEXT PRIMARY KEY,slot INTEGER,expires INTEGER)')
+  sql.exec('CREATE TABLE IF NOT EXISTS chat_links(device TEXT,title TEXT,chat TEXT,legacy TEXT,PRIMARY KEY(device,title,chat))')
+  sql.exec('CREATE INDEX IF NOT EXISTS chat_legacy ON chat_links(legacy)')
   init(sql)
   sql.exec('CREATE TABLE IF NOT EXISTS secondary(slot INTEGER PRIMARY KEY,meta TEXT NOT NULL)')
   sql.exec('CREATE TABLE IF NOT EXISTS before_dual AS SELECT * FROM state')
@@ -75,18 +78,11 @@ export class UploadLog extends DurableObject {
  }
  screenshot(slot,batch){
   return this.ctx.storage.transactionSync(()=>{
-   const active=this.pairs().flat().filter(m=>m?.v8&&!m.pending&&m.reset>Date.now()/1000).sort((a,b)=>b.stamp-a.stamp)[0]
-   if(!active||Math.abs(active.reset-batch.reset)>5||batch.at<active.reset-604800||batch.at>=active.reset)return -1
-   let added=0
-   for(const {key,bp} of batch.rows){
-    const args=[slot,'web-'+slot,key,active.reset,batch.at]
-    const [prev]=this.sql.exec('SELECT bp FROM observations WHERE slot=? AND device=? AND chat=? AND reset=? AND at=?',...args)
-    if(prev&&prev.bp!==bp)return -1
-   }
-   for(const {key,bp} of batch.rows){
-    added+=this.sql.exec('INSERT OR IGNORE INTO observations VALUES(?,?,?,?,?,?)',slot,'web-'+slot,key,active.reset,batch.at,bp).rowsWritten?1:0
-   }
-   return added
+   const devices=this.pairs()[slot-1].filter(m=>m?.v8&&m.id.slice(0,8)===batch.device)
+   if(devices.length!==1)return {error:'device'}
+   const m=devices[0]
+   if(m.pending||m.reset<=Date.now()/1000||Math.abs(m.reset-batch.reset)>5||batch.at<m.reset-604800||batch.at>=m.reset)return {error:'period'}
+   return reviewShot(this.sql,slot,m.id,{...batch,reset:m.reset})
   })
  }
  async update(req){
@@ -116,6 +112,7 @@ export class UploadLog extends DurableObject {
     this.sql.exec('DELETE FROM requests WHERE id=?',id)
     if(old)Object.assign(meta,old,{id,platform,seen:now})
     if(req.version)meta.version=req.version
+    if(req.links?.length)saveLinks(this.sql,id,req.links)
     if(modern&&status==='saved'){
      const {skipped:repeated}=append(this.sql,slot,record)
      skipped=repeated
@@ -195,7 +192,7 @@ export class UploadLog extends DurableObject {
   for(const [i,pair] of pairs.entries()){
    const members=pair.filter(Boolean)
    if(!members.length)continue
-   const list=members.map(m=>({version:m.version,lastUse:m.lastUse,skipped:m.skipped,pending:m.pending,partial:m.partial,device:m.id.slice(0,8),platform:m.platform,at:m.at,seen:m.seen,stamp:m.stamp}))
+   const list=members.map(m=>({shot:this.sql.exec('SELECT max(at) AS last FROM observations WHERE device=?',m.id).one().last,indexed:this.sql.exec('SELECT count(*) AS n FROM chat_links WHERE device=?',m.id).one().n,version:m.version,lastUse:m.lastUse,skipped:m.skipped,pending:m.pending,partial:m.partial,device:m.id.slice(0,8),platform:m.platform,at:m.at,seen:m.seen,stamp:m.stamp}))
    const newest=list.reduce((a,b)=>a.seen>=b.seen?a:b)
    sources[i]={...newest,list}
    const modern=members.filter(m=>m.v8).sort((a,b)=>b.stamp-a.stamp)

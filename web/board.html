@@ -58,15 +58,15 @@
 <table aria-label="本月额度分摊"><thead><tr><th>成员</th><th>占整月额度</th><th>占已分摊用量</th></tr></thead><tbody id="monthRows"></tbody></table>
 <small id="monthBasis"></small>
 </div>
-<div class="panel"><div class="line"><h2>每日核对</h2><button id="copySummary">复制用量汇总给 AI</button></div>
+<div class="panel"><div class="line"><h2>每日核对</h2><button id="copySummary">复制三人总报告给 AI</button></div>
 <p id="dailyStatus"></p><div id="dailyPeople"></div>
-<p>每天用完后，在当天使用过的每台电脑上同步一次。按使用时间去重，上传次数不影响用量。次日可选「昨日」查看。跨天缺口不分给个人。</p>
+<p>每天用完后，在当天使用过的每台电脑上同步一次并粘贴截图。所有人完成后，由一人复制总报告。按使用时间去重，上传次数不影响用量。次日可选「昨日」查看。跨天缺口不分给个人。</p>
 <small id="copyResult" role="status"></small><textarea hidden readonly id="summaryFallback" rows="6" style="width:100%" aria-label="手动复制用量汇总"></textarea></div>
 <div id="periods"><button value="today">今日</button><button value="yesterday">昨日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
 <p>同一人可在两台电脑上选择同一个名字。两台设备的工作量去重后合并，共用一份预算。</p><p id="range"></p><p id="quality"></p><div class="panel"><div class="line"><h2>官方用量核对</h2><small id="coverage"></small></div>
 <p>账号周快照和 Top chats 周占比均按原值读取。截图只比较同一周内的增量，不再除以 3。</p>
 <p id="calibration"></p><details><summary>如何导入 Top chats？</summary>
-<p>在页首选择本人，点「导入截图」，勾选并核对自己的对话。网页按标题比较，改名后重新建立基准。网页与旧软件的差值按成员取较大值，避免叠加。</p>
+<p>在页首选择本人，粘贴本机截图并核对设备。新版按会话摘要匹配，逐设备计算差值，跨设备重叠只算一次。无法确认设备的旧网页记录独立比较，同一成员取较大值。</p>
 <p>仅比较所选范围和同一周窗口内的累计差值。重名、跨成员冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据由成员导入，未经官方接口验证。</p></details></div>
 <div id="rows"></div>
 <p id="note"></p>
@@ -103,7 +103,7 @@ localStorage.removeItem('slot')
 if(location.hash)history.replaceState(null,'','/')
 localStorage.removeItem('view');sessionStorage.removeItem('view')
 // intake module
-let started=false
+let updateDevices
 let data
 const units=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2})
 const resultText={moved:'已更正成员',rebound:'已更换设备',saved:'更新成功',linked:'已绑定旧记录',imported:'旧版最后快照',duplicate:'重复已跳过',empty:'等待用量',wrongMember:'设备属于其他成员',wrongDevice:'请核对设备位置',copied:'跨成员重复',partial:'日志不完整',stale:'拒绝旧快照'}
@@ -200,8 +200,10 @@ function draw(){
    const o=counts[i]
    if(o.matched){
     put(info,'small','核对 '+stamp(o.latest*1000)+' · '+o.matched+' 项'+(o.conflicts?' · 冲突 '+o.conflicts+' 项':''))
-    put(stat,'small',o.compared&&!p.held?'截图 '+amount(p.official[i])+' · 估算 '+amount(p.estimated[i]):o.conflicts?'已排除冲突':'等待核对')
+    if(o.conflicts)put(info,'small','冲突项已排除')
    }
+   put(stat,'small','截图核对 '+(o.compared&&!p.held?amount(p.official[i]):'—'))
+   put(stat,'small','日志估算 '+(p.parts[i]!=null?amount(p.estimated[i]):'—'))
    put(stat,'small','占已分摊 '+format(p.share[i]))
    const total=p.work.reduce((a,b)=>a+b,0)
    if(data.out[i].at&&total>0&&data.out.filter(x=>x.at).length>1)put(stat,'small','占已采集工作量 '+format(p.work[i]*100/total))
@@ -263,7 +265,7 @@ function dailyChecks(){
  return names.map((name,i)=>{
   const devices=sources[i]?.list||[]
   const fresh=m=>!m.partial&&!m.pending&&m.seen&&date(m.seen)===date(now)
-  const checks=devices.map(m=>m.platform+' '+(m.pending||m.partial?'同步不完整':fresh(m)?time(m.seen).slice(-5)+' 已同步':m.seen?'上次 '+time(m.seen):'待同步'))
+  const checks=devices.map((m,index)=>m.platform+' '+(index+1)+(m.indexed?'':' · 待同步会话索引')+' · 截图 '+(m.shot?time(m.shot*1000):'暂无')+' · '+(m.pending||m.partial?'同步不完整':fresh(m)?time(m.seen).slice(-5)+' 已同步':m.seen?'上次 '+time(m.seen):'待同步'))
   return {name,checks:checks.length?checks:['尚未接入'],any:devices.some(fresh),all:devices.length&&devices.every(fresh)}
  })
 }
@@ -303,30 +305,45 @@ function renderMonth(){
 }
 function summaryText(){
  const {now,active,cutoff,names,periods}=data
- const lines=['请用以下看板数据核算三人用量并指出缺失。各周期重叠，不能相加。官方周额度快照和截图占比按原值读取，截图差值已包含在个人数值中，不能再加。加权工作量已处理模型系数，所有汇总值都不要再除以 3。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
-  '韩国时间 '+date(now)+' '+time(now).slice(-5)+'。各数值单位为周额度百分点，月折算另列。账号最近周快照 '+(active?pct(active.used)+'（'+time(active.stamp*1000)+'，重置 '+time(active.reset*1000)+'）':'暂无'),
+ const lines=['请统一分析以下三人用量，给出各人周、月和账期占比，核对总量、异常增量、各设备同步与截图缺口。区分截图核对和日志估算，不虚构准确率。各周期重叠，不能相加。官方周额度快照和截图占比按原值读取，截图差值已包含在个人数值中，不能再加。加权工作量已处理模型系数，所有汇总值都不要再除以 3。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
+  '韩国时间 '+date(now)+' '+time(now).slice(-5)+'。额度单位为周额度百分点，月与账期折算另列。工作量和事件数仅辅助分析。账号最近周快照 '+(active?pct(active.used)+'（'+time(active.stamp*1000)+'，重置 '+time(active.reset*1000)+'）':'暂无'),
   cutoff?'三人共同检查至 '+time(cutoff*1000):'缺少三人完整同步，不能按日志分摊。',
   ...dailyChecks().map(x=>x.name+' '+x.checks.join('，'))]
- for(const [key,label] of [['yesterday','昨日'],['today','今日'],['week','本周'],['month','本月']]){
+ for(const [key,label] of [['yesterday','昨日'],['today','今日'],['week','本周'],['month','本月'],['billing','账期 '+data.billing.from+' 至 '+data.billing.to],['custom','所选范围 '+el('start').value+' 至 '+el('end').value]]){
   const p=periods[key]
   if(!p)continue
   lines.push(label+' · 已观测 '+units(p.gain)+'，未归属 '+units(p.left)+'，跨界未计 '+units(p.gap)+'，可比时段 '+p.windows+'，'+p.quality)
-  names.forEach((name,i)=>lines.push(name+' 分摊 '+units(p.parts[i])+'，其中截图 '+units(p.official[i])+'，去重事件 '+(data.out[i]?.at?p.requests[i]:'未知')+'，加权工作量 '+(data.out[i]?.at?units(p.work[i]):'未知')))
+  if(p.held)lines.push('截图差值超出已观测量，暂缓计入 '+units(p.held))
+  names.forEach((name,i)=>lines.push(name+' 分摊 '+units(p.parts[i])+'，其中截图 '+units(p.official[i])+'，日志估算 '+(p.parts[i]==null?'—':units(p.estimated[i]))+'，对话匹配/可比/冲突 '+[p.observations[i].matched,p.observations[i].compared,p.observations[i].conflicts].join('/')+(key==='billing'?'，账期折算 '+(p.parts[i]==null?'—':pct(p.parts[i]*p.factor)):'')+'，去重事件 '+(data.out[i]?.at?p.requests[i]:'未知')+'，加权工作量 '+(data.out[i]?.at?units(p.work[i]):'未知')))
  }
  const {total,basis,rows}=monthlyView()
  lines.push('占整月额度估算 · 账号合计 '+total,basis,...rows.map(([name,amount,share])=>name+' 占整月额度 '+amount+'，占已分摊用量 '+share))
+ lines.push('按日明细（韩国时间，自 2026-12-17 起有记录的日期）。跨日差值只进入可覆盖的较长周期，日数值不能直接代替周合计。')
+ lines.push('日期 | 观测/未归属/跨日未计 | '+names.join(' | ')+'（每人依次为截图/日志估算/加权工作量/去重事件数） | 未知模型或用量/缺失速度条数')
+ const compact=n=>n==null?'—':String(Number(n.toFixed(4)))
+ for(const [date,p] of Object.entries(data.daily||{}).sort(([a],[b])=>a.localeCompare(b))){
+  const cells=names.map((_,i)=>[p.observations[i].compared&&!p.held?p.official[i]:null,p.parts[i]==null?null:p.estimated[i],data.out[i].at?p.work[i]:null,data.out[i].at?p.requests[i]:null].map(compact).join('/'))
+  lines.push([date,[p.gain,p.left,p.gap].map(compact).join('/'),...cells,p.unknown+'/'+p.assumed].join(' | '))
+ }
  return lines.join('\n')
 }
 el('copySummary').onclick=async()=>{
- const text=summaryText(),fallback=el('summaryFallback')
+ const fallback=el('summaryFallback')
+ const fresh=refresh().then(()=>{if(el('error').textContent)throw Error();return summaryText()})
+ let text
  fallback.hidden=true
- try{await navigator.clipboard.writeText(text);el('copyResult').textContent='已复制昨日、今日、本周和本月汇总。可粘贴给 AI 核算，不含授权码。'}
- catch{fallback.value=text;fallback.hidden=false;fallback.select();el('copyResult').textContent='请手动复制已选中的汇总。'}
+ try{
+  if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/plain':fresh.then(s=>new Blob([s],{type:'text/plain'}))})])
+  else await navigator.clipboard.writeText(await fresh)
+  el('copyResult').textContent='已复制三人总报告与每日明细，可粘贴给 AI 分析。不含对话标题、设备编号或授权码。'}
+ catch{
+  try{text=await fresh}catch{el('copyResult').textContent='看板刷新失败，请稍后再复制。';return}
+  fallback.value=text;fallback.hidden=false;fallback.select();el('copyResult').textContent='请手动复制已选中的汇总。'}
 }
 function render(){
  renderMonth()
  renderDaily()
- if(!started){setup(el,()=>data,refresh);started=true}
+ updateDevices??=setup(el,()=>data,refresh);updateDevices()
  const {active,now,status,cutoff}=data
  el('end').max=date(now);el('start').max=el('end').value||date(now);el('end').min=el('start').value
  el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')

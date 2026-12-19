@@ -52,8 +52,9 @@ export default {async fetch(req,env,ctx){
    return reply({token,expires,sha:await digest(script)})
   }
   if(!validBatch(batch,Math.floor(Date.now()/1000)))return reply({},400)
-  const added=await log().screenshot(slot,batch)
-  return reply({added},added<0?409:200)
+  if(!/^[a-f0-9]{8}$/.test(batch.device)||typeof batch.preview!=='boolean')return reply({},400)
+  const result=await log().screenshot(slot,batch)
+  return reply(result,result.error?409:200)
  }
  if(path==='/api/ai-sync'&&req.method==='POST'){
   const auth=req.headers.get('Authorization')||''
@@ -63,14 +64,20 @@ export default {async fetch(req,env,ctx){
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=10000000))return reply({},413)
   const id=req.headers.get('X-Meter-Device')||'',platform=req.headers.get('X-Meter-OS')
   if(!/^[a-f0-9]{32}$/.test(id)||!['macOS','Windows'].includes(platform))return reply({},400)
-  let record
+  let record,links
   try{
-   const {hash,...input}=await req.json()
+   const {hash,links:items=[],...input}=await req.json()
+   const valid=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x)
+   if(!Array.isArray(items)||items.length>12000)throw Error()
+   links=items.map(({title,chat})=>{
+    if(!valid(title)||!valid(chat))throw Error()
+    return {title,chat}
+   })
    if(input.version!==8||hash!==await digest(JSON.stringify(input)))throw Error()
    record=clean8({...input,hash},Date.now(),12000)
    if(record.more||record.partial||record.base)throw Error()
   }catch{return reply({},400)}
-  const result=await log().update({ticket,id,platform,record,version:'AI',hash:record.hash,raw:record.hash})
+  const result=await log().update({ticket,id,platform,record,links,version:'AI',hash:record.hash,raw:record.hash})
   return reply(result,accepted.has(result.status)?200:409)
  }
  if(!env.KEYS)return reply({},503)

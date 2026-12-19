@@ -87,7 +87,8 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  const groups=[],trend=new Map()
  const summary=()=>({gain:null,gap:0,parts:trio(),work:trio(),credits:trio(),requests:trio(),unknown:0,assumed:0,windows:0,closed:0})
  const periods={today:summary(),yesterday:summary(),week:summary(),month:summary(),billing:summary(),custom:summary()}
- const targets=(date,week)=>[...(date===today?[periods.today]:[]),...(date===shift(today,-1)?[periods.yesterday]:[]),...(week?[periods.week]:[]),...(date>=month?[periods.month]:[]),...(date>=billing.from?[periods.billing]:[]),...(date>=start&&date<=end?[periods.custom]:[])]
+ const daily={}
+ const targets=(date,week)=>[daily[date]??=summary(),...(date===today?[periods.today]:[]),...(date===shift(today,-1)?[periods.yesterday]:[]),...(week?[periods.week]:[]),...(date>=month?[periods.month]:[]),...(date>=billing.from?[periods.billing]:[]),...(date>=start&&date<=end?[periods.custom]:[])]
  devices.forEach((d,i)=>d?.bins.forEach(b=>{
   let g=groups.find(g=>Math.abs(g.reset-b.r)<=5)
   if(!g){g={reset:b.r,bins:new Map(),week:!!active&&Math.abs(active.reset-b.r)<=5};groups.push(g)}
@@ -115,14 +116,14 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  for(const g of groups){
   for(const d of allocate(g,complete,cutoff,now,sql)){
    for(const p of targets(d.date,g.week)){
-    const from=p===periods.month?month:p===periods.billing?billing.from:p===periods.custom?start:p===periods.today?today:p===periods.yesterday?shift(today,-1):day(g.reset-604800)
+    const from=p===daily[d.date]?d.date:p===periods.month?month:p===periods.billing?billing.from:p===periods.custom?start:p===periods.today?today:p===periods.yesterday?shift(today,-1):day(g.reset-604800)
     const inside=d.from>=from
     p.gain=(p.gain??0)+d.gain+(inside?d.gap:0);p.gap+=inside?0:d.gap;p.windows+=d.windows;p.closed+=Number(!!d.closed)
     d.parts.forEach((w,i)=>p.parts[i]+=w)
    }
   }
  }
- for(const [key,p] of Object.entries(periods)){
+ for(const [key,p] of Object.entries({...periods,...daily})){
   if(key==='week'&&active)p.gain=Math.max(p.gain??0,active.used)
   const total=sum(p.parts)
   p.factor=key==='month'?7/daysIn(today):key==='billing'?7/billing.days:1
@@ -136,6 +137,6 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  const out=devices.map((d,i)=>({w:w.parts[i],m:m.parts[i]==null?null:m.parts[i]*m.factor,week:d?w.work[i]:null,month:d?m.work[i]:null,weekCredits:d?w.credits[i]:null,monthCredits:d?m.credits[i]:null,partial:d?.partial,at:d?.at}))
  const status=count+' / 3 人有数据 · '+(!complete?'个人工作量独立统计，等待三人完整同版数据':!w.windows?'等待更多可核对时段':'已核对 '+w.windows+' 个时段')
  const series=Array.from({length:14},(_,i)=>shift(today,i-13)).map(date=>({date,values:trend.get(date)??null}))
- return {periods,billing,series,rule:rules.at(-1).version,out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
+ return {periods,daily,billing,series,rule:rules.at(-1).version,out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
  unassigned:{w:w.left,m:m.left==null?null:m.left*m.factor},accountWeek:w.gain,accountMonth:m.gain==null?null:m.gain*m.factor,cutoff}
 }
