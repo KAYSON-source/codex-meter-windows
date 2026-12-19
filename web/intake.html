@@ -9,7 +9,10 @@
 #intake [role=status]{color:#096149;font-weight:600;overflow-wrap:anywhere}
 #intake textarea{width:100%;margin-top:10px}
 #review{margin-top:15px;border-top:1px solid #d7e4de;padding-top:10px}
-#drop{margin:14px 0;width:100%;background:#f4faf7;border:1px dashed #609b86;padding:17px 8px}
+#drop{margin:14px 0;width:100%;background:#f4faf7;border:1px dashed #609b86;padding:15px 8px;border-radius:9px;text-align:center;font-size:14px;cursor:text}
+#drop:focus{outline:2px solid #268367;outline-offset:2px}
+#drop small{display:block;margin-top:5px}
+#drop #selectShot{font:inherit;font-weight:600;color:#086650;text-decoration:underline;text-underline-offset:3px;border:0;background:none;padding:2px 4px}
 #preview{display:block;max-width:100%;max-height:340px;margin:0 auto 12px}
 #readings>div{display:grid;grid-template-columns:22px minmax(0,1fr) 94px 16px;gap:6px;align-items:center;margin:7px 0}
 #readings input{min-width:0;width:100%;padding:7px}#readings input[type=checkbox]{height:18px;accent-color:#14634f}
@@ -19,12 +22,12 @@
 #readings small{grid-column:2/-1;color:#52736b}
 #readings small.warn{color:#985325}
 #intake kbd{font:600 13px system-ui;padding:1px 5px;border:1px solid #bfd4cc;border-radius:4px;background:#f3faf6}
-#members span{font-size:14px;color:var(--muted);margin-right:4px}#openShot kbd{color:#62736f;margin-left:4px}#intake #notice:empty{display:none}#intake #notice{font-size:13px}#members button{font-size:14px}#copyAI:disabled{opacity:.72!important}@media(max-width:690px){#members button{flex:1;padding:6px}.actions button{white-space:nowrap}}@media(max-width:370px){#openShot kbd{display:none}}
+#members span{font-size:14px;color:var(--muted);margin-right:4px}#intake #notice:empty{display:none}#intake #notice{font-size:13px}#members button{font-size:14px}#copyAI:disabled{opacity:.72!important}@media(max-width:690px){#members button{flex:1;padding:6px}.actions button{white-space:nowrap}}
 </style>
 <div id="intake">
 <div class="line">
 <div id="members" role="group" aria-label="选择本人"><span>我是</span></div>
-<div class="actions"><button class="primary" id="copyAI" disabled>复制提示词</button><button id="openShot" aria-expanded="false">导入截图 <kbd id="shortcut">Ctrl V</kbd></button></div>
+<div class="actions"><button class="primary" id="copyAI" disabled>复制提示词</button><button id="openShot" aria-expanded="false">导入截图</button></div>
 </div>
 <textarea id="manualCopy" readonly hidden rows="4" aria-label="手动复制提示词"></textarea>
 <p role="status" id="notice"></p>
@@ -34,7 +37,10 @@
 <p><label>截图来自 <select id="shotDevice"><option value="">请先选择本人</option></select></label></p>
 <p id="deviceTip"></p>
 <input type="file" id="shot" accept="image/png,image/jpeg,image/webp" hidden>
-<button id="drop">点击选图或拖入截图</button>
+<div id="drop" tabindex="0" role="group" aria-label="粘贴或拖入截图">
+<b>按 <kbd id="shortcut">Ctrl + V</kbd> 粘贴截图</b>
+<small>也可拖入截图或<button id="selectShot" type="button">选图</button></small>
+</div>
 <img id="preview" hidden alt="待核对的截图">
 <label>截图时间（韩国时间） <input type="datetime-local" step="1" id="shotTime"></label>
 <p id="scanStatus" role="status"></p>

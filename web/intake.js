@@ -11,7 +11,7 @@ export function setup(el,getData,refresh){
   picker.disabled=saving
   el('confirmShot').disabled=!slot||!picker.value||busy||saving||matching||!el('readings').querySelector(':checked')
   el('confirmShot').textContent=slot?'确认提交给 '+getData().names[slot-1]:'请先选择本人'
-  for(const id of ['drop','clearShot','addRow'])el(id).disabled=saving||id==='addRow'&&busy
+  for(const id of ['selectShot','clearShot','addRow'])el(id).disabled=saving||id==='addRow'&&busy
  }
  getData().names.forEach((name,i)=>{
   const b=document.createElement('button')
@@ -134,12 +134,18 @@ export function setup(el,getData,refresh){
   el('readings').replaceChildren();el('shotTime').value='';el('shot').value=''
   el('review').hidden=true;el('openShot').setAttribute('aria-expanded','false');status('');buttons()
  }
- el('shortcut').textContent=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ V':'Ctrl V'
- el('openShot').onclick=open
+ el('shortcut').textContent=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ + V':'Ctrl + V'
+ el('openShot').onclick=()=>{open();el('drop').focus()}
  el('clearShot').onclick=()=>{clear();message('')}
- el('drop').onclick=()=>el('shot').click()
+ el('selectShot').onclick=()=>el('shot').click()
  el('shot').onchange=e=>read(e.target.files[0])
- document.addEventListener('paste',e=>{if(e.clipboardData.files[0]?.type.startsWith('image/')){e.preventDefault();read(e.clipboardData.files[0])}})
+ document.addEventListener('paste',e=>{
+  const data=e.clipboardData
+  if(!data)return
+  const image=[...data.files].find(f=>f.type.startsWith('image/'))||
+   [...data.items].find(i=>i.kind==='file'&&i.type.startsWith('image/'))?.getAsFile()
+  if(image){e.preventDefault();read(image)}
+ })
  for(const event of ['dragover','drop'])document.addEventListener(event,e=>{
   if(!e.dataTransfer.types.includes('Files'))return
   e.preventDefault();if(event==='drop')read(e.dataTransfer.files[0])
