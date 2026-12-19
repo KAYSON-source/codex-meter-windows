@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>截图收集 · Codex Meter</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f6;color:#192d29;font:15px/1.55 system-ui,sans-serif}
+main{max-width:800px;margin:auto;padding:28px 16px}
+header,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin-bottom:22px}header strong{font-size:19px;letter-spacing:-.5px}
+.logo{background:#103e36;color:#a9efcb;padding:8px;border-radius:10px;font:bold 18px monospace}
+.push{margin-left:auto}
+section{background:#fff;border:1px solid #dce6e2;border-radius:18px;padding:24px;margin-bottom:16px}
+h1,h2{margin:0;font-size:21px}h1{margin-bottom:16px}h2{font-size:18px}
+button,input,select,a{font:inherit;color:#09654e}
+button,input,select{border:1px solid #cbdad5;padding:7px 12px;background:white;border-radius:9px;min-width:0}
+button,select{cursor:pointer}button{font-weight:600}
+button:hover:not(:disabled),button[aria-pressed=true]{background:#def5e9;border-color:#188461}
+button:disabled{opacity:.48;cursor:default}
+.primary,.primary:hover:not(:disabled){background:#086650;color:white;border-color:#086650;padding:10px 22px}
+.primary:hover:not(:disabled){background:#104436}
+header button{padding:6px;border:none;background:none;color:#536963}
+#members button{border-radius:22px;flex:1;max-width:130px}
+#drop{margin:18px 0;min-height:150px;text-align:center;background:#f4fbf8;border:1.5px dashed #72af99;border-radius:12px;display:grid;place-content:center;gap:10px}
+#drop.active{background:#dff5e9}
+#drop strong{font-size:17px}
+kbd{display:inline-block;background:white;padding:1px 8px;border:1px solid #c4dad2;border-bottom-width:2px;border-radius:6px;font:600 15px system-ui}
+#pick{border:none;background:transparent;text-decoration:underline;padding:0 3px}
+small,footer,#count,#drop div,.empty{color:#60736e;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:14px}
+.grid:not(:empty),#filters{margin:16px 0}
+figure{margin:0;position:relative;min-width:0}
+img{border-radius:9px;display:block;width:100%;height:128px;background:#edf2f0;object-fit:contain;border:1px solid #e1ebe7}
+figure button{position:absolute;right:5px;top:5px;padding:0;width:28px;height:28px;border-radius:50%}
+figcaption{font-size:13px;margin-top:5px}figcaption a{float:right}
+[role=status]:not(:empty){margin-top:12px;color:#09654e}
+.empty{text-align:center;margin:28px 0 10px}
+footer{justify-content:center}footer a{color:inherit}
+@media(max-width:540px){main{padding:15px 10px}section{padding:16px 13px}.row{gap:6px}#members button,#filters>*{padding:7px 8px;font-size:14px}#filters input{flex:1}#send{width:100%;margin-top:6px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}header{margin:0 4px 16px}}
+</style>
+<main>
+<header><span class="logo">&gt;_</span><strong>Codex Meter</strong><button class="push" id="refresh">刷新</button><button id="logout">退出</button></header>
+<section>
+<h1>上传截图</h1>
+<div class="row" id="members">我是</div>
+<div id="drop" tabindex="0">
+<strong><kbd id="key">Ctrl + V</kbd> 粘贴截图</strong>
+<div>也可拖入多张图片，或<button id="pick">选择图片</button></div>
+<input hidden id="files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple>
+</div>
+<div class="grid" id="queue"></div>
+<div class="row"><small>原图对持有看板密码的人可见，请先遮挡隐私信息。</small><button class="primary push" id="send" disabled>上传原图</button></div>
+<div role="status" id="message"></div>
+</section>
+<section>
+<div class="row"><h2>已收集</h2><span id="count"></span><button class="push" id="pack" disabled>打包下载</button></div>
+<div class="row" id="filters"><select id="who" aria-label="成员"><option value="">全部成员</option></select><input type="date" id="day" aria-label="上传日期（韩国时间）"><button id="all">全部日期</button></div>
+<div role="status" id="result"></div>
+<div id="gallery" class="grid"></div>
+<div id="empty" class="empty">加载中…</div>
+<small>按上传时间排列（韩国时间） · 点击图片查看原图</small>
+</section>
+<footer><a href="/usage">旧用量看板</a></footer>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id)
+const make=(tag,label)=>{const e=document.createElement(tag);if(label)e.textContent=label;return e}
+let names=[],slot=0,photos=[],shown=[],pending=[],sending=false,packing=false
+const stamp=at=>new Date(at+9*3600000).toISOString().slice(0,19).replace('T',' ')
+const url=p=>'/api/photos/'+p.id
+const filename=p=>names[p.slot-1].replace(/[^a-zA-Z0-9_-]/g,'_')+'_'+stamp(p.at).replace(/[ :]/g,'-')+'_'+p.id+'.'+p.mime.slice(6)
+async function api(path,options){
+ const r=await fetch(path,options)
+ if(!r.ok)throw Error(({401:'登录已过期，请重新登录',413:'单张图片不能超过 20 MB',415:'请使用 PNG、JPEG、WebP 或 GIF'})[r.status]||'请求失败，请刷新列表核对')
+ return r
+}
+function render(){
+ shown=photos.filter(p=>(!$('who').value||p.slot===Number($('who').value))&&stamp(p.at).startsWith($('day').value))
+ $('count').textContent=shown.length+' 张'
+ $('pack').disabled=packing||!shown.length
+ $('empty').textContent=shown.length?'':'暂无截图'
+ $('gallery').replaceChildren(...shown.map(p=>{
+  const card=make('figure'),link=make('a'),img=make('img'),save=make('a','下载'),name=names[p.slot-1]
+  link.href=save.href=url(p);link.target='_blank';link.rel='noopener';save.download=filename(p)
+  img.loading='lazy';img.alt=name+' 的截图';img.src=url(p);link.append(img)
+  const caption=make('figcaption');caption.append(save,make('b',name),make('br'),make('small',stamp(p.at)))
+  card.append(link,caption);return card
+ }))
+}
+async function refresh(){
+ try{
+  const data=await (await api('/api/photos')).json()
+  if(!names.length){
+   names=data.names
+   names.forEach((name,i)=>{
+    const btn=make('button',name)
+    btn.onclick=()=>{slot=i+1;update()}
+    $('members').append(btn);$('who').add(new Option(name,i+1))
+   })
+  }
+  photos=data.photos;render();update();$('result').textContent=''
+ }catch(e){$('result').textContent=e.message;$('empty').textContent=''}
+}
+function update(){
+ document.querySelectorAll('#members button').forEach((b,i)=>{b.disabled=sending;b.setAttribute('aria-pressed',slot===i+1)})
+ $('send').disabled=sending||!slot||!pending.length
+ $('send').textContent=sending?'上传中…':!pending.length?'上传原图':!slot?'请先选择名字':'上传给 '+names[slot-1]+' · '+pending.length+' 张'
+ $('queue').replaceChildren(...pending.map(item=>{
+  const card=make('figure'),img=make('img'),remove=make('button','×')
+  img.src=item.src;img.alt='待上传截图';remove.disabled=sending;remove.ariaLabel='移除截图'
+  remove.onclick=()=>{pending=pending.filter(x=>x!==item);URL.revokeObjectURL(item.src);update()}
+  card.append(img,remove);return card
+ }))
+}
+function add(files){
+ $('message').textContent=''
+ for(const file of files){
+  if(file.size>20*1024*1024){$('message').textContent='已跳过超过 20 MB 的图片';continue}
+  pending.push({file,src:URL.createObjectURL(file)})
+ }
+ update()
+}
+if(/Mac|iPhone|iPad/.test(navigator.platform))$('key').textContent='⌘ + V'
+document.addEventListener('paste',e=>{
+ const data=e.clipboardData
+ let files=Array.from(data.files).filter(f=>f.type.startsWith('image/'))
+ if(!files.length)files=Array.from(data.items).filter(x=>x.type.startsWith('image/')).map(x=>x.getAsFile()).filter(Boolean)
+ if(files.length){e.preventDefault();add(files)}
+})
+$('pick').onclick=()=>$('files').click()
+$('files').onchange=e=>{add(e.target.files);e.target.value=''}
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('active')}
+$('drop').ondragleave=()=>$('drop').classList.remove('active')
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('active');add(e.dataTransfer.files)}
+$('send').onclick=async()=>{
+ sending=true;update()
+ let saved=0,duplicate=0,error=''
+ for(const item of [...pending]){
+  try{
+   const r=await api('/api/photos',{method:'POST',headers:{'X-Photo-Member':String(slot)},body:item.file})
+   const data=await r.json()
+   if(!data.id)throw Error('请刷新列表核对')
+   if(data.duplicate)duplicate++;else saved++
+   pending=pending.filter(x=>x!==item);URL.revokeObjectURL(item.src)
+  }catch(e){error=e.message;break}
+ }
+ $('message').textContent='已保存 '+saved+' 张'+(duplicate?'，重复 '+duplicate+' 张，已跳过':'')+(error?'。'+error:'')
+ sending=false;update();$('day').value=$('who').value='';await refresh()
+}
+$('day').onchange=$('who').onchange=render
+$('all').onclick=()=>{$('day').value='';render()}
+$('refresh').onclick=refresh
+$('logout').onclick=async()=>{await api('/logout',{method:'POST'});location.replace('/')}
+await refresh()
+
+// ZIP store mode preserves the uploaded bytes. Names are UTF-8.
+function zip(entries){
+ const table=Array.from({length:256},(_,c)=>{for(let b=8;b--;)c=(c>>>1)^((c&1)?0xedb88320:0);return c>>>0})
+ const parts=[],dirs=[],header=n=>new DataView(new ArrayBuffer(n))
+ let offset=0,dirSize=0
+ for(const {name,bytes,at} of entries){
+  const n=new TextEncoder().encode(name),t=new Date(at+32400000)
+  let crc=-1
+  for(const b of bytes)crc=(crc>>>8)^table[(crc^b)&255]
+  const h=header(30),d=header(46)
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true)
+  h.setUint16(10,t.getUTCHours()*2048+t.getUTCMinutes()*32+(t.getUTCSeconds()>>1),true)
+  h.setUint16(12,(t.getUTCFullYear()-1980)*512+(t.getUTCMonth()+1)*32+t.getUTCDate(),true)
+  h.setUint32(14,~crc,true);h.setUint32(18,bytes.length,true);h.setUint32(22,bytes.length,true);h.setUint16(26,n.length,true)
+  d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true)
+  new Uint8Array(d.buffer).set(new Uint8Array(h.buffer,4),6);d.setUint32(42,offset,true)
+  parts.push(h,n,bytes);dirs.push(d,n);dirSize+=46+n.length;offset+=30+n.length+bytes.length
+ }
+ const end=header(22)
+ end.setUint32(0,0x06054b50,true);end.setUint16(8,entries.length,true);end.setUint16(10,entries.length,true)
+ end.setUint32(12,dirSize,true);end.setUint32(16,offset,true)
+ return new Blob([...parts,...dirs,end],{type:'application/zip'})
+}
+$('pack').onclick=async()=>{
+ const list=shown,entries=[],index=[]
+ packing=true;$('pack').disabled=true
+ try{
+  if(list.length>=65535||list.reduce((s,p)=>s+p.size,0)>500*1024*1024)throw Error('图片较多，请按日期或成员分批下载')
+  for(const p of list){
+   $('result').textContent='正在打包 '+(entries.length+1)+' / '+list.length
+   const bytes=new Uint8Array(await (await api(url(p))).arrayBuffer())
+   if(bytes.length!==p.size)throw Error('图片不完整，请重新下载')
+   entries.push({name:filename(p),bytes,at:p.at})
+   index.push({file:filename(p),member:names[p.slot-1],uploadedAt:stamp(p.at).replace(' ','T')+'+09:00'})
+  }
+  entries.push({name:'index.json',bytes:new TextEncoder().encode(JSON.stringify(index,null,2)),at:Date.now()})
+  const a=make('a');a.href=URL.createObjectURL(zip(entries));a.download='screenshots-'+stamp(Date.now()).slice(0,10)+'.zip';a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);$('result').textContent=''
+ }catch(e){$('result').textContent=e.message}
+ finally{packing=false;$('pack').disabled=!shown.length}
+}
+</script>
+</html>

@@ -119,11 +119,7 @@ th,td{padding:10px 4px}th,td:last-child{font-size:12px}td{font-size:14px}.badge{
 
 </details>
 <details><summary>使用帮助与下载</summary><div class="box">
-<p>选名字，复制提示词到本机 Codex。每台用过的电脑各同步一次，再粘贴 Top chats 截图。全部完成后，一人复制总报告给 AI。</p>
-<p>同一人最多两台电脑。截图原图留在浏览器，匹配时上传标题摘要和读数。复制的提示词含 15 分钟有效的单次授权，只发给可信的本机 AI。</p>
-<details><summary>如何导入 Top chats？</summary>
-<p>在页首选择本人，粘贴本机截图并核对设备。新版按会话摘要匹配，逐设备计算差值，跨设备重叠只算一次。无法确认设备的旧网页记录独立比较，同一成员取较大值。</p>
-<p>仅比较所选范围和同一周窗口内的累计差值。重名、跨成员冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据由成员导入，未经官方接口验证。</p></details>
+<p>在首页选名字，粘贴并上传原图。新截图仅归档，打包下载后交给 AI 分析。这里保留原有日志与历史读数。</p>
 <details><summary>工作量、额度和未归属怎么算？</summary>
 <p>只有从原始 Token 估算工作量时才应用模型权重，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
 <p>每周按账号重置时间划分。同一段增量只算一次。已采集工作量占比只比较有记录的设备，不能当作账号额度占比。</p>
@@ -145,7 +141,7 @@ localStorage.removeItem('slot')
 if(location.hash)history.replaceState(null,'','/')
 localStorage.removeItem('view');sessionStorage.removeItem('view')
 // intake module
-let updateDevices
+let intakeReady=false
 let data
 const units=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2})
 const resultText={moved:'已更正成员',rebound:'已更换设备',saved:'更新成功',linked:'已绑定旧记录',imported:'旧版最后快照',duplicate:'重复已跳过',empty:'等待用量',wrongMember:'设备属于其他成员',wrongDevice:'请核对设备位置',copied:'跨成员重复',partial:'日志不完整',stale:'拒绝旧快照'}
@@ -307,7 +303,7 @@ function dailyChecks(){
  return names.map((name,i)=>{
   const devices=sources[i]?.list||[]
   const fresh=m=>!m.partial&&!m.pending&&m.seen&&date(m.seen)===date(now)
-  const checks=devices.map((m,index)=>m.platform+' '+(index+1)+(m.indexed?'':' · 待同步会话索引')+' · 截图 '+(m.shot?time(m.shot*1000):'暂无')+' · '+(m.pending||m.partial?'同步不完整':fresh(m)?time(m.seen).slice(-5)+' 已同步':m.seen?'上次 '+time(m.seen):'待同步'))
+  const checks=devices.map((m,index)=>m.platform+' '+(index+1)+(m.indexed?'':' · 待同步会话索引')+' · 旧版核对 '+(m.shot?time(m.shot*1000):'暂无')+' · '+(m.pending||m.partial?'同步不完整':fresh(m)?time(m.seen).slice(-5)+' 已同步':m.seen?'上次 '+time(m.seen):'待同步'))
   return {name,checks:checks.length?checks:['尚未接入'],any:devices.some(fresh),all:devices.length&&devices.every(fresh)}
  })
 }
@@ -417,7 +413,7 @@ function renderResets(){
 }
 function summaryText(){
  const {now,active,cutoff,names,periods}=data
- const lines=['请统一分析以下三人用量，给出各人周、月和账期占比，核对总量、异常增量、各设备同步与截图缺口。区分截图核对和日志估算，不虚构准确率。各周期重叠，不能相加。官方周额度快照和截图占比按原值读取，截图差值已包含在个人数值中，不能再加。加权工作量已处理模型系数，所有汇总值都不要再除以 3。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
+ const lines=['本报告只含用量记录与历史读数，另附的原图尚未分析，请核对时间和重叠记录。请统一分析以下三人用量，给出各人周、月和账期占比，核对总量、异常增量、各设备同步与截图缺口。区分截图核对和日志估算，不虚构准确率。各周期重叠，不能相加。官方周额度快照和截图占比按原值读取，截图差值已包含在个人数值中，不能再加。加权工作量已处理模型系数，所有汇总值都不要再除以 3。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
   '韩国时间 '+date(now)+' '+time(now).slice(-5)+'。额度单位为周额度百分点，月与账期折算另列。工作量和事件数仅辅助分析。账号最近周快照 '+(active?pct(active.used)+'（'+time(active.stamp*1000)+'，重置 '+time(active.reset*1000)+'）':'暂无'),
   cutoff?'三人共同检查至 '+time(cutoff*1000):'缺少三人完整同步，不能按日志分摊。',
   ...dailyChecks().map(x=>x.name+' '+x.checks.join('，'))]
@@ -457,7 +453,7 @@ function render(){
  renderOverview()
  renderResets()
  renderDaily()
- updateDevices??=setup(el,()=>data,refresh);updateDevices()
+ if(!intakeReady){setup(el,()=>data);intakeReady=true}
  const {active,now,status,cutoff}=data
  el('end').max=date(now);el('start').max=el('end').value||date(now);el('end').min=el('start').value
  el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')

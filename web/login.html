@@ -11,10 +11,10 @@ input{border:1px solid #a5bcb4;margin:6px 0 18px}input:focus{outline:2px solid #
 button{background:#145848;color:white;border:0;cursor:pointer}button:disabled{opacity:.6}p{color:#993a22;font-size:14px}
 </style>
 <main><b><i>&gt;_</i>Codex Meter</b>
-<h1>三人用量看板</h1>
+<h1>截图收集</h1>
 <form method="post"><label for="password">访问密码</label>
 <input id="password" type="password" autocomplete="current-password" required maxlength="128" autofocus>
-<button>进入看板</button><p role="alert"></p></form></main>
+<button>进入</button><p role="alert"></p></form></main>
 <script>
 const form=document.querySelector('form'),field=document.querySelector('input'),button=document.querySelector('button'),error=document.querySelector('p')
 const localDevice=location.hash.match(/^#device-([a-f0-9]{8})$/)?.[1]
@@ -27,7 +27,7 @@ form.onsubmit=async e=>{
  e.preventDefault();button.disabled=true;error.textContent=''
  try{
   const res=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:field.value})})
-  if(res.ok){location.replace('/');return}
+  if(res.ok){location.replace(location.pathname);return}
   error.textContent=res.status===429?'尝试次数过多，请稍后再试。':res.status===401?'密码不正确，请重新输入。':'暂时无法登录，请稍后重试。'
   field.select()
  }catch{error.textContent='网络连接失败，请重试。'}

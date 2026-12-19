@@ -8,45 +8,14 @@
 #intake .primary:hover{background:#104436}
 #intake [role=status]{color:#096149;font-weight:600;overflow-wrap:anywhere}
 #intake textarea{width:100%;margin-top:10px}
-#review{margin-top:15px;border-top:1px solid #d7e4de;padding-top:10px}
-#drop{margin:14px 0;width:100%;background:#f4faf7;border:1px dashed #609b86;padding:15px 8px;border-radius:9px;text-align:center;font-size:14px;cursor:text}
-#drop:focus{outline:2px solid #268367;outline-offset:2px}
-#drop small{display:block;margin-top:5px}
-#drop #selectShot{font:inherit;font-weight:600;color:#086650;text-decoration:underline;text-underline-offset:3px;border:0;background:none;padding:2px 4px}
-#preview{display:block;max-width:100%;max-height:340px;margin:0 auto 12px}
-#readings>div{display:grid;grid-template-columns:22px minmax(0,1fr) 94px 16px;gap:6px;align-items:center;margin:7px 0}
-#readings input{min-width:0;width:100%;padding:7px}#readings input[type=checkbox]{height:18px;accent-color:#14634f}
-#shotTime{max-width:100%}#review .actions{margin-top:12px}
 @media(max-width:690px){#intake{padding:14px}#intake>.line{display:grid;grid-template-columns:1fr}#members button{padding:6px 12px}#intake>.line>.actions{margin:0}#intake>.line>.actions button{flex:1}#readings>div{grid-template-columns:19px minmax(0,1fr) 75px 14px}}
-#shotDevice{font:inherit;max-width:100%;padding:8px;border:1px solid #aecbc2;border-radius:8px;background:white;color:inherit}
-#readings small{grid-column:2/-1;color:#52736b}
-#readings small.warn{color:#985325}
-#intake kbd{font:600 13px system-ui;padding:1px 5px;border:1px solid #bfd4cc;border-radius:4px;background:#f3faf6}
 #members span{font-size:14px;color:var(--muted);margin-right:4px}#intake #notice:empty{display:none}#intake #notice{font-size:13px}#members button{font-size:14px}#copyAI:disabled{opacity:.72!important}@media(max-width:690px){#members button{flex:1;padding:6px}.actions button{white-space:nowrap}}
 </style>
 <div id="intake">
 <div class="line">
 <div id="members" role="group" aria-label="选择本人"><span>我是</span></div>
-<div class="actions"><button class="primary" id="copyAI" disabled>复制提示词</button><button id="openShot" aria-expanded="false">导入截图</button></div>
+<div class="actions"><button class="primary" id="copyAI" disabled>复制提示词</button><a href="/">上传原图</a></div>
 </div>
 <textarea id="manualCopy" readonly hidden rows="4" aria-label="手动复制提示词"></textarea>
 <p role="status" id="notice"></p>
-<div id="review" hidden>
-<div class="line"><b>核对截图</b><button id="clearShot">关闭</button></div>
-<p>粘贴 Top chats 截图，保留标题和 % of weekly limit 表头。</p>
-<p><label>截图来自 <select id="shotDevice"><option value="">请先选择本人</option></select></label></p>
-<p id="deviceTip"></p>
-<input type="file" id="shot" accept="image/png,image/jpeg,image/webp" hidden>
-<div id="drop" tabindex="0" role="group" aria-label="粘贴或拖入截图">
-<b>按 <kbd id="shortcut">Ctrl + V</kbd> 粘贴截图</b>
-<small>也可拖入截图或<button id="selectShot" type="button">选图</button></small>
 </div>
-<img id="preview" hidden alt="待核对的截图">
-<label>截图时间（韩国时间） <input type="datetime-local" step="1" id="shotTime"></label>
-<p id="scanStatus" role="status"></p>
-<div id="readings"></div><p id="matchInfo" role="status"></p>
-<div class="actions"><button id="addRow">＋ 手动添加</button><button class="primary" id="confirmShot" disabled>确认提交</button></div>
-<p><b style="font-size:inherit">按官方原值填写，无需除以 3。</b></p>
-<details><summary>匹配规则与隐私</summary><p>每条对话首次建立基准，只比较同一周、同一设备的累计差值。跨设备重叠只算一次。原图在浏览器识别，匹配时仅向看板发送成员、设备短编号、时间、重置周期、标题摘要和读数。</p>
-<small>本地识别使用 <a href="https://github.com/naptha/tesseract.js" rel="noreferrer">Tesseract.js</a> 和 <a href="https://github.com/tesseract-ocr/tessdata_fast" rel="noreferrer">中英文模型</a>。</small></details>
-</div></div>

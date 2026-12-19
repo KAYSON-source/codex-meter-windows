@@ -1,3 +1,4 @@
+import {photoTables,storePhoto,loadPhoto} from './photos.js'
 import {sameWindow} from './resets.js'
 import {saveLinks,reviewShot} from './matches.js'
 import {recordOfficial,calibrate} from './official.js'
@@ -21,6 +22,7 @@ export class UploadLog extends DurableObject {
   sql.exec('CREATE TABLE IF NOT EXISTS chat_links(device TEXT,title TEXT,chat TEXT,legacy TEXT,PRIMARY KEY(device,title,chat))')
   sql.exec('CREATE INDEX IF NOT EXISTS chat_legacy ON chat_links(legacy)')
   sql.exec('CREATE TABLE IF NOT EXISTS reset_decisions(id TEXT PRIMARY KEY,at INTEGER,amount REAL)')
+  photoTables(sql)
   init(sql)
   sql.exec('CREATE TABLE IF NOT EXISTS secondary(slot INTEGER PRIMARY KEY,meta TEXT NOT NULL)')
   sql.exec('CREATE TABLE IF NOT EXISTS before_dual AS SELECT * FROM state')
@@ -44,6 +46,13 @@ export class UploadLog extends DurableObject {
    })
   }
  }
+ savePhoto(slot,hash,mime,buffer){
+  return this.ctx.storage.transactionSync(()=>storePhoto(this.sql,slot,hash,mime,buffer))
+ }
+ photos(){
+  return this.sql.exec('SELECT id,slot,at,mime,size FROM photos ORDER BY at DESC,id').toArray()
+ }
+ photo(id){return loadPhoto(this.sql,id)}
  write(slot,meta,record){
   if(record)this.sql.exec('INSERT OR REPLACE INTO state VALUES(?,?,?)',slot,JSON.stringify(meta),JSON.stringify(record))
   else this.sql.exec('INSERT INTO state(slot,meta) VALUES(?,?) ON CONFLICT(slot) DO UPDATE SET meta=excluded.meta',slot,JSON.stringify(meta))

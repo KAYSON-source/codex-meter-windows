@@ -1,3 +1,5 @@
+import collection from './collection.html?raw'
+import {imageType,photoLimit} from './photos.js'
 import intake from './intake.html?raw'
 import client from './intake.js?raw'
 import source from './collector.cjs?raw'
@@ -5,7 +7,7 @@ import {validBatch} from './official.js'
 import loginPage from './login.html?raw'
 import {authenticated,login} from './auth.js'
 import page from './board.html?raw'
-const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
+const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
 const reply=(obj,status=200)=>Response.json(obj,{status,headers})
 import {clean8} from './rules.js'
 import {clean} from './ledger.js'
@@ -15,7 +17,32 @@ export default {async fetch(req,env,ctx){
  const log=()=>ctx.exports.UploadLog.getByName('team')
  const path=new URL(req.url).pathname
  if(path==='/login'||path==='/logout')return login(req,env,headers)
- if(path==='/'&&req.method==='GET')return new Response(await authenticated(req,env)?page.replace('<!-- intake -->',()=>intake).replace('// intake module',()=>client.replaceAll('export function','function')):loginPage,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
+ if((path==='/'||path==='/usage')&&req.method==='GET'){
+  const body=await authenticated(req,env)?path==='/'?collection:page.replace('<!-- intake -->',()=>intake).replace('// intake module',()=>client.replaceAll('export function','function')):loginPage
+  return new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
+ }
+ if(path==='/api/photos'||path.startsWith('/api/photos/')){
+  if(!await authenticated(req,env))return reply({},401)
+  if(req.method==='GET'&&path==='/api/photos'){
+   return reply({names:env.NAMES?JSON.parse(env.NAMES):['A','B','C'],photos:await log().photos()})
+  }
+  if(req.method==='GET'&&/^\/api\/photos\/[a-f0-9-]{36}$/.test(path)){
+   const photo=await log().photo(path.split('/').pop())
+   if(!photo)return reply({},404)
+   return new Response(photo.buffer,{headers:{...headers,'Content-Type':photo.mime,'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; sandbox"}})
+  }
+  if(req.method!=='POST'||path!=='/api/photos')return reply({},405)
+  if(req.headers.get('Origin')!==new URL(req.url).origin)return reply({},403)
+  const slot=Number(req.headers.get('X-Photo-Member'))
+  if(![1,2,3].includes(slot))return reply({},400)
+  if(!(Number(req.headers.get('Content-Length')||Infinity)<=photoLimit))return reply({},413)
+  const bytes=await req.arrayBuffer()
+  if(bytes.byteLength>photoLimit)return reply({},413)
+  const mime=imageType(new Uint8Array(bytes))
+  if(!mime)return reply({},415)
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')
+  return reply(await log().savePhoto(slot,hash,mime,bytes))
+ }
  if(['/api/downloads','/download/mac','/download/windows'].includes(path)){
   if(!await authenticated(req,env))return reply({},401)
   if(req.method!=='GET')return reply({},405)
