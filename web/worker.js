@@ -50,7 +50,7 @@ export default {async fetch(req,env,ctx){
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=256))return reply({},413)
   const body=await req.json().catch(()=>null)
   if(![1,2,3].includes(body?.slot)||typeof body.ticket!=='string')return reply({},400)
-  const ok=await log().approve(body.slot,body.ticket)
+  const ok=await log().approve(body.slot,body.ticket,body.replace)
   return reply({ok},ok?200:409)
  }
  if(path==='/api/report'&&req.method==='GET'){

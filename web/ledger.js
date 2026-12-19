@@ -134,7 +134,7 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  }
  const w=periods.week,m=periods.month
  const out=devices.map((d,i)=>({w:w.parts[i],m:m.parts[i]==null?null:m.parts[i]*m.factor,week:d?w.work[i]:null,month:d?m.work[i]:null,weekCredits:d?w.credits[i]:null,monthCredits:d?m.credits[i]:null,partial:d?.partial,at:d?.at}))
- const status=count+' / 3 台有数据 · '+(!complete?'个人工作量独立统计，等待三台完整同版数据':!w.windows?'等待更多可核对时段':'已核对 '+w.windows+' 个时段')
+ const status=count+' / 3 人有数据 · '+(!complete?'个人工作量独立统计，等待三人完整同版数据':!w.windows?'等待更多可核对时段':'已核对 '+w.windows+' 个时段')
  const series=Array.from({length:14},(_,i)=>shift(today,i-13)).map(date=>({date,values:trend.get(date)??null}))
  return {periods,billing,series,rule:rules.at(-1).version,out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
  unassigned:{w:w.left,m:m.left==null?null:m.left*m.factor},accountWeek:w.gain,accountMonth:m.gain==null?null:m.gain*m.factor,cutoff}

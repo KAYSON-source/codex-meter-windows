@@ -30,6 +30,9 @@
 #settings label{display:inline-block;margin:8px 10px 8px 0}#settings input{width:78px}#settings summary{color:#16644d}#settings button{margin:6px}
 #rows small{display:block}#rows section{gap:14px;grid-template-columns:1.35fr 1fr 1fr}
 @media(max-width:690px){#rows section{grid-template-columns:1fr 1fr}#rows section .identity{display:block}#bars{gap:3px}.panel{padding:15px}#periods button{padding:7px 8px}#rows strong{font-size:23px}}
+.machine+.machine{margin-top:12px;border-top:1px dashed #bfd2cc;padding-top:10px}
+#rows .machine small:first-child{color:#15594a;font-weight:600}
+#requests button{margin:4px 6px 4px 0}
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
 <main>
@@ -42,10 +45,10 @@
 <div class="line"><h1>三人用量</h1><label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label></div>
 <article id="account"></article>
 <div id="periods"><button value="today">今日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
-<p id="range"></p><p id="quality"></p><div class="panel"><div class="line"><h2>官方用量核对</h2><small id="coverage"></small></div>
+<p>同一人可在两台电脑上选择同一个名字。两台设备的工作量去重后合并，共用一份预算。</p><p id="range"></p><p id="quality"></p><div class="panel"><div class="line"><h2>官方用量核对</h2><small id="coverage"></small></div>
 <p id="calibration"></p><details><summary>如何导入 Top chats？</summary>
 <p>打开小组版的「打开导入文件夹」，将本机分析页的原始截图放入，保留对话标题和 % of weekly limit 表头。也可存入 UTF-8 文本，每行写标题、空格和百分比。按文件修改时间核对，每次使用新截图。</p>
-<p>仅比较所选范围和同一周窗口内的累计差值。重名、跨设备冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据来自本机导入，未经官方接口验证。</p></details></div>
+<p>仅比较所选范围和同一周窗口内的累计差值。重名、跨成员冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据来自本机导入，未经官方接口验证。</p></details></div>
 <div id="rows"></div>
 <p id="note"></p>
 <div class="panel"><div class="line"><h2>每日工作量</h2><small>最近 14 天 · 套餐加权</small></div>
@@ -58,7 +61,7 @@
 <button id="save">保存设置</button><span id="feedback" role="status"></span></details></div>
 
 <div id="uploads"><div class="line"><h2>上传记录</h2><select id="filter" aria-label="按成员筛选"><option value="0">全部成员</option></select></div>
-<p>最近 60 条 · 韩国时间 · 工作量是上传时的周累计值，不逐条相加。无变化时只检查连接。</p>
+<p>最近 60 条 · 韩国时间 · 工作量是上传时该成员的合并周累计值，不逐条相加。无变化时只检查连接。</p>
 <div id="requests"></div><div id="history"></div><button id="more" hidden>展开更多</button></div>
 <footer><p id="changes"></p>
 <details><summary>工作量、额度和未归属怎么算？</summary>
@@ -78,7 +81,7 @@ if(location.hash)history.replaceState(null,'','/')
 localStorage.removeItem('view');sessionStorage.removeItem('view')
 let data
 const units=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2})
-const resultText={moved:'已更正成员',rebound:'已更换设备',saved:'更新成功',linked:'已绑定旧记录',imported:'旧版最后快照',duplicate:'重复已跳过',empty:'等待用量',wrongMember:'设备属于其他成员',wrongDevice:'成员已绑定其他设备',copied:'跨成员重复',partial:'日志不完整',stale:'拒绝旧快照'}
+const resultText={moved:'已更正成员',rebound:'已更换设备',saved:'更新成功',linked:'已绑定旧记录',imported:'旧版最后快照',duplicate:'重复已跳过',empty:'等待用量',wrongMember:'设备属于其他成员',wrongDevice:'请核对设备位置',copied:'跨成员重复',partial:'日志不完整',stale:'拒绝旧快照'}
 const deviceLabel=s=>!s?.device?'旧版 · 未识别':s.platform+' · '+s.device
 let expanded=false
 function renderHistory(){
@@ -87,19 +90,24 @@ function renderHistory(){
  for(const req of data.requests||[]){
   const label=deviceLabel(req)
   const target=data.names[req.slot-1]
-  const description=req.from?'将 '+label+' 的历史从 '+data.names[req.from-1]+' 移到 '+target:'将 '+target+' 的设备更换为 '+label
+  const existing=data.sources[req.slot-1]
+  const choices=req.from?[null]:(existing?.list||[existing])
+  for(const [replace,device] of choices.entries()){
+  if(!req.from&&!device)continue
+  const description=req.from?'将 '+label+' 的历史从 '+data.names[req.from-1]+' 移到 '+target:'将 '+target+' 的 '+deviceLabel(device)+' 更换为 '+label
   const button=document.createElement('button')
   button.textContent=description
   button.onclick=async()=>{
    if(!confirm(description+'？请先确认设备编号。旧设备将无法再写入此位置。'))return
    button.disabled=true
    try{
-    const res=await fetch('/api/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot:req.slot,ticket:req.ticket})})
+    const res=await fetch('/api/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot:req.slot,ticket:req.ticket,replace})})
     if(!res.ok)throw Error()
     await refresh()
    }catch{button.disabled=false;el('error').textContent='申请已变化或登录过期，请刷新后重新核对。'}
   }
   pending.append(button)
+  }
  }
  const filter=el('filter')
  if(filter.options.length===1)data.names.forEach((n,i)=>filter.add(new Option(n,String(i+1))))
@@ -144,15 +152,21 @@ function draw(){
   const row=put(el('rows'),'section',''),info=put(row,'div',''),src=sources[i]
   row.style.setProperty('--color',colors[i]||'#888')
   info.className='identity'
-  const name=put(info,'b',i===3?'未归属':names[i]+(localStorage.meterDevice&&src?.device===localStorage.meterDevice?' · 本机':''))
+  const machines=src?.list||(src?[src]:[])
+  const isLocal=m=>localStorage.meterDevice&&m.device===localStorage.meterDevice
+  const name=put(info,'b',i===3?'未归属':names[i]+(machines.some(isLocal)?' · 本机':'')+(machines.length>1?' · 2 台':''))
   const dot=document.createElement('span');dot.className='badge';name.prepend(dot)
   if(i===3)put(info,'small','不计入个人')
   else if(!src)put(info,'small','尚未连接')
   else{
-   put(info,'small',deviceLabel(src)+' · '+(src.version||'旧版，请更新'))
-   put(info,'small',(now-src.seen<900000?'近期在线':'未连接')+' · 检查 '+stamp(src.seen))
-   put(info,'small','上传 '+stamp(src.at)+' · 用量 '+stamp(src.lastUse*1000))
-   put(info,'small',(src.pending?'同步中 · ':data.out[i].partial?'存在漏读 · ':'')+'上次跳过重叠 '+(src.skipped??0)+' 条')
+   for(const machine of machines){
+    const block=put(info,'div','')
+    block.className='machine'
+    put(block,'small',deviceLabel(machine)+(machines.length>1&&isLocal(machine)?' · 本机':'')+' · '+(machine.version||(machine.pending?'待同步':'旧版，请更新')))
+    put(block,'small',machine.seen?((now-machine.seen<900000?'近期在线':'未连接')+' · 检查 '+stamp(machine.seen)):'等待首次同步')
+    put(block,'small','上传 '+stamp(machine.at)+' · 用量 '+stamp(machine.lastUse*1000))
+    put(block,'small',(machine.pending?'等待同步 · ':machine.partial?'存在漏读 · ':'')+'上次跳过重叠 '+(machine.skipped??0)+' 条')
+   }
   }
   const stat=put(row,'div',''),work=put(row,'div','')
   put(stat,'small',period==='billing'||period==='month'?'周期预算折算':points?'周额度累计':'本周额度估算')

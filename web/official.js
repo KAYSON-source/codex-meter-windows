@@ -7,7 +7,7 @@ export function validBatch(batch,now){
   new Set(rows.map(x=>x.key)).size===rows.length
 }
 export function recordOfficial(sql,slot,id,batch){
- const [state]=sql.exec('SELECT meta FROM state WHERE slot=?',slot)
+ const [state]=sql.exec("SELECT meta FROM state WHERE slot=? AND json_extract(meta,'$.id')=? UNION ALL SELECT meta FROM secondary WHERE slot=? AND json_extract(meta,'$.id')=?",slot,id,slot,id)
  const m=state&&JSON.parse(state.meta)
  if(!m?.v8||m.id!==id||m.pending||Math.abs(m.reset-batch.reset)>5)return false
  for(const {key,bp} of batch.rows){
@@ -30,14 +30,24 @@ export function reconcile(p,rows){
   for(const i of slots)stats[i-1].matched++
   samples.sort((a,b)=>a.at-b.at)
   const first=samples[0],i=first.slot-1
-  // Never bridge a transfer, a rollback or a concurrent copy of a conversation.
-  if(first.conflict||slots.size>1||samples.some((s,j)=>s.device!==first.device||j>0&&s.bp<samples[j-1].bp)){
-   for(const k of slots)stats[k-1].conflicts++
-   continue
+  // Only compare readings from the same installation. Union overlapping
+  // ranges of the same chat so screenshots on two machines count once.
+  const ranges=new Map()
+  let invalid=first.conflict||slots.size>1
+  for(const s of samples){
+   const r=ranges.get(s.device)
+   if(!r)ranges.set(s.device,{low:s.bp,high:s.bp,count:1})
+   else{if(s.bp<r.high)invalid=true;r.high=s.bp;r.count++}
   }
-  if(samples.length<2)continue
+  if(invalid){for(const k of slots)stats[k-1].conflicts++;continue}
+  const spans=[...ranges.values()].filter(x=>x.count>1).sort((a,b)=>a.low-b.low)
+  if(!spans.length)continue
   stats[i].compared++
-  official[i]+=(samples.at(-1).bp-first.bp)/100
+  let high=0
+  for(const r of spans){
+   official[i]+=Math.max(0,r.high-Math.max(high,r.low))/100
+   high=Math.max(high,r.high)
+  }
  }
  p.observations=stats
  const measured=sum(official)
@@ -71,7 +81,7 @@ export function calibrate(sql,report,now,start,end){
  for(const row of all){
   const key=row.chat+'/'+row.reset
   if(!owners.has(key))owners.set(key,new Set())
-  owners.get(key).add(row.slot+'/'+row.device)
+  owners.get(key).add(row.slot)
  }
  for(const row of all)row.conflict=owners.get(row.chat+'/'+row.reset).size>1
  for(const [key,p] of Object.entries(report.periods)){

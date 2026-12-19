@@ -45,3 +45,25 @@ test('a single device can account for a portion of an otherwise unassigned week'
  assert.deepEqual(p.parts,[1.1,null,null])
  assert.equal(p.left,8.9)
 })
+import {routeDevice} from './uploads.js'
+test('two devices keep independent cursors and a single member',()=>{
+ const pairs=[[{id:'A',v8:true,stamp:12,raw:'alpha'},null],[null,null],[null,null]]
+ const second={slot:1,id:'B',record:{version:8,stamp:5},hash:'two'}
+ assert.equal(routeDevice(pairs,second).status,'saved')
+ pairs[0][1]={id:'B',v8:true,stamp:5,raw:'beta'}
+ assert.equal(routeDevice(pairs,{slot:1,id:'A',probe:'alpha'}).status,'checked')
+ assert.equal(routeDevice(pairs,{slot:1,id:'B',probe:'beta'}).status,'checked')
+ assert.equal(routeDevice(pairs,{slot:1,id:'B',probe:'alpha'}).status,'resend')
+ assert.equal(routeDevice(pairs,{...second,slot:2}).status,'wrongMember')
+ assert.equal(routeDevice(pairs,{...second,id:'C'}).status,'wrongDevice')
+})
+test('two devices merge overlapping official increments, never bridge a missing baseline',()=>{
+ const other=(at,bp)=>({...sample(at,bp),device:2})
+ const p=totals()
+ reconcile(p,[sample(1,100),other(2,300)])
+ assert.equal(p.official[0],0)
+ reconcile(p,[sample(1,100),sample(3,250),other(2,150),other(4,300)])
+ assert.equal(p.official[0],2)
+ reconcile(p,[sample(1,100),sample(3,200),other(4,350),other(5,450)])
+ assert.equal(p.official[0],2)
+})

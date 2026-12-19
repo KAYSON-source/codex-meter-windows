@@ -20,3 +20,18 @@ export function decide(states,req){
  return 'saved'
 }
 export const accepted=new Set(['saved','linked','duplicate','checked','empty'])
+
+// A second installation has its own upload cursor but shares the member's archive.
+export function routeDevice(pairs,req){
+ const {slot,id,record,hash}=req
+ const [primary,second]=pairs[slot-1]
+ const elsewhere=pairs.flatMap((pair,i)=>i===slot-1?[]:pair).filter(Boolean)
+ if(id&&elsewhere.some(x=>x.id===id))return {status:'wrongMember'}
+ const extra=!!(id&&primary?.id&&primary.id!==id)
+ const old=extra?second:primary
+ if(extra&&((second&&second.id!==id)||(!primary.v8&&primary.stamp)||record&&record.version!==8))return {status:'wrongDevice'}
+ if(record&&hash&&elsewhere.some(x=>x.hash===hash))return {status:'copied'}
+ const states=[null,null,null]
+ states[slot-1]=old
+ return {old,extra,status:decide(states,req)}
+}
