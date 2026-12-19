@@ -38,6 +38,13 @@
 #dailyPeople small{display:block}
 #dailyPeople .pending{color:#94571e}
 @media(max-width:690px){#dailyPeople{grid-template-columns:1fr}#dailyPeople>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}}
+#monthly table{width:100%;border-collapse:collapse;margin:10px 0;font-variant-numeric:tabular-nums}
+#monthly th,#monthly td{padding:8px 0;border-bottom:1px solid #e5eee9;text-align:right}
+#monthly th{font-weight:500;color:#526c66;font-size:14px}
+#monthly tr>*:first-child{text-align:left}
+#monthly td:nth-child(2){font-weight:650;color:#12634b}
+#monthTotal{color:#12634b;font-size:21px}
+@media(max-width:500px){#monthly th{font-size:12px}#monthly td{font-size:14px}}
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
 <main>
@@ -46,6 +53,11 @@
 <div class="line"><h1>三人用量</h1><label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label></div>
 <!-- intake -->
 <article id="account"></article>
+<div class="panel" id="monthly">
+<div class="line"><h2>本月额度占比</h2><div>账号合计约 <b id="monthTotal">—</b></div></div>
+<table aria-label="本月额度分摊"><thead><tr><th>成员</th><th>占整月额度</th><th>占已分摊用量</th></tr></thead><tbody id="monthRows"></tbody></table>
+<small id="monthBasis"></small>
+</div>
 <div class="panel"><div class="line"><h2>每日核对</h2><button id="copySummary">复制用量汇总给 AI</button></div>
 <p id="dailyStatus"></p><div id="dailyPeople"></div>
 <p>每天用完后，在当天使用过的每台电脑上同步一次。按使用时间去重，上传次数不影响用量。次日可选「昨日」查看。跨天缺口不分给个人。</p>
@@ -181,7 +193,7 @@ function draw(){
    }
   }
   const stat=put(row,'div',''),work=put(row,'div','')
-  put(stat,'small',period==='billing'||period==='month'?'周期预算折算':points?'周额度累计':'本周额度估算')
+  put(stat,'small',period==='month'?'占整月额度（估算）':period==='billing'?'账期预算折算':points?'周额度累计':'本周额度估算')
   put(stat,'strong',amount(i===3?p.left:p.parts[i]))
   if(i<3){
    const o=counts[i]
@@ -269,6 +281,25 @@ function renderDaily(){
   el('dailyPeople').append(block)
  }
 }
+function monthlyView(){
+ const {periods:{month:p},now,names}=data
+ const ratio=v=>v==null?'—':format(v*p.factor)
+ const month=date(now).slice(0,7),days=Math.round(7/p.factor)
+ const basis=month+' · '+(month==='2026-12'?'从 17 日起采集，':'')+'按累计周额度百分点 × 7 ÷ '+days+' 天估算。已分摊用量只含已归到个人的部分。横线表示暂无法确定。'
+ const rows=[...names,'未归属'].map((name,i)=>[name,ratio(i===3?p.left:p.parts[i]),i===3?'不参与':format(p.share[i])])
+ return {total:ratio(p.gain),basis,rows}
+}
+function renderMonth(){
+ const {total,basis,rows}=monthlyView()
+ el('monthTotal').textContent=total
+ el('monthBasis').textContent=basis
+ const body=el('monthRows')
+ body.replaceChildren()
+ for(const values of rows){
+  const row=body.insertRow()
+  for(const value of values)row.insertCell().textContent=value
+ }
+}
 function summaryText(){
  const {now,active,cutoff,names,periods}=data
  const lines=['请用以下看板数据核算三人用量并指出缺失。各周期重叠，不能相加。截图差值已包含在个人数值中，不能再加。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
@@ -279,9 +310,10 @@ function summaryText(){
   const p=periods[key]
   if(!p)continue
   lines.push(label+' · 已观测 '+units(p.gain)+'，未归属 '+units(p.left)+'，跨界未计 '+units(p.gap)+'，可比时段 '+p.windows+'，'+p.quality)
-  names.forEach((name,i)=>lines.push(name+' 分摊 '+units(p.parts[i])+'，其中截图 '+units(p.official[i])+'，去重事件 '+(data.out[i]?.at?p.requests[i]:'未知')+'，加权工作量 '+(data.out[i]?.at?units(p.work[i]):'未知')+(key==='month'?'，月预算估算 '+(p.parts[i]==null?'—':pct(p.parts[i]*p.factor)) :'')))
+  names.forEach((name,i)=>lines.push(name+' 分摊 '+units(p.parts[i])+'，其中截图 '+units(p.official[i])+'，去重事件 '+(data.out[i]?.at?p.requests[i]:'未知')+'，加权工作量 '+(data.out[i]?.at?units(p.work[i]):'未知')))
  }
- lines.push('月折算按累计周额度百分点 × 7 ÷ 当月天数。未显示的个人数值暂不可确定。')
+ const {total,basis,rows}=monthlyView()
+ lines.push('占整月额度估算 · 账号合计 '+total,basis,...rows.map(([name,amount,share])=>name+' 占整月额度 '+amount+'，占已分摊用量 '+share))
  return lines.join('\n')
 }
 el('copySummary').onclick=async()=>{
@@ -291,6 +323,7 @@ el('copySummary').onclick=async()=>{
  catch{fallback.value=text;fallback.hidden=false;fallback.select();el('copyResult').textContent='请手动复制已选中的汇总。'}
 }
 function render(){
+ renderMonth()
  renderDaily()
  if(!started){setup(el,()=>data,refresh);started=true}
  const {active,now,status,cutoff}=data
