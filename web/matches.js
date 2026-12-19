@@ -1,3 +1,4 @@
+import {sameWindow} from './resets.js'
 // New observations use the salted session digest. Never rewrite old desktop rows.
 // Keep the one-time desktop migration aliases intact on every later sync.
 export function saveLinks(sql,id,links){
@@ -17,7 +18,7 @@ export function readings(sql,earliest){
   const ids=aliases.get(row.chat)
   if(ids?.size===1)row.chat=[...ids][0]
   if(ids?.size>1)row.conflict=true
-  const reset=resets.find(r=>Math.abs(r-row.reset)<=5)
+  const reset=resets.find(r=>sameWindow(r,row.reset))
   if(reset)row.reset=reset
   else resets.push(row.reset)
  }
@@ -34,7 +35,7 @@ export function compareShot(samples,slot,id,at,bp){
  return prev?{state:'delta',delta:bp-prev.bp}:{state:'baseline'}
 }
 export function reviewShot(sql,slot,id,{rows,reset,at,preview}){
- const known=readings(sql,reset-604805).filter(x=>Math.abs(x.reset-reset)<=5)
+ const known=readings(sql,reset-604920).filter(x=>sameWindow(x.reset,reset))
  const matches=rows.map(({key,bp})=>{
   const found=sql.exec('SELECT chat FROM chat_links WHERE device=? AND title=?',id,key).toArray()
   if(found.length!==1)return {state:found.length?'ambiguous':'missing'}

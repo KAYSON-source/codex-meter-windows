@@ -77,6 +77,11 @@ th,td{padding:10px 4px}th,td:last-child{font-size:12px}td{font-size:14px}.badge{
 #bars button{display:flex;flex-direction:column;justify-content:end;align-items:center;padding:0;flex:1;min-width:0;height:100%;color:#526c66;font-size:12px;border:none;background:#f5f8f6}
 #bars button:hover,#bars button:focus{outline:2px solid #639692}
 #bars span{width:68%;display:block}#bars small{font-size:12px;background:white;width:100%;padding-top:6px}
+#resetBadge,#resetResult{color:#955120}
+#resetLog>div{border-top:1px solid var(--line);padding:10px 0;font-size:14px}
+#resetLog button{padding:5px 10px;margin:6px 6px 0 0}
+#resetLog button:first-of-type{color:var(--green)}
+#resetLog input{width:90px;padding:5px 8px;margin:0 8px 0 4px}
 </style>
 <header><b class="brand"><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button><button id="exit">退出</button></div></header>
 <main><p id="error" role="alert"></p>
@@ -87,14 +92,14 @@ th,td{padding:10px 4px}th,td:last-child{font-size:12px}td{font-size:14px}.badge{
 <small id="copyResult" role="status"></small><textarea hidden readonly id="summaryFallback" rows="6" style="width:100%" aria-label="手动复制用量汇总"></textarea>
 <div id="account">
 <div><span>本周已用</span><strong id="weekTotal">—</strong><div class="track"><div id="weekBar"></div></div><small id="resetTime"></small></div>
-<div><span>本月已用 · 估算</span><strong id="monthTotal">—</strong><div class="track"><div id="monthBar"></div></div><small id="monthDate"></small></div>
+<div><span>账期预算已用</span><strong id="monthTotal">—</strong><div class="track"><div id="monthBar"></div></div><small id="monthDate"></small></div>
 </div>
-<table aria-label="成员周月额度占比"><thead><tr><th>成员</th><th>本周</th><th>本月</th><th>今日同步</th></tr></thead><tbody id="monthRows"></tbody></table>
+<table aria-label="成员周额度与账期预算占比"><thead><tr><th>成员</th><th>本周</th><th>账期</th><th>今日同步</th></tr></thead><tbody id="monthRows"></tbody></table>
 <p id="hint"></p>
 </div>
 <div id="moreTools">
 <details id="usage"><summary>用量明细</summary><div class="box">
-<div id="periods"><button value="today">今日</button><button value="yesterday">昨日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
+<div id="periods"><button value="today">今日</button><button value="yesterday">昨日</button><button value="week">本周</button><button value="month">自然月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
 <label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label>
 <div id="rows"></div><p id="note"></p>
 <details><summary>数据质量与截图核对</summary><p id="range"></p><p id="quality"></p><small id="coverage"></small><p id="calibration"></p><p id="monthBasis"></p><p id="changes"></p></details>
@@ -104,7 +109,8 @@ th,td{padding:10px 4px}th,td:last-child{font-size:12px}td{font-size:14px}.badge{
 <p>最近 60 条 · 韩国时间 · 工作量是上传时该成员的合并周累计值，不逐条相加。无变化时只检查连接。</p>
 <div id="requests"></div><div id="history"></div><button id="more" hidden>展开更多</button></div>
 </div></details>
-<details><summary>账期与预算</summary><div class="box"><small id="cycle"></small>
+<details id="resetPanel"><summary>账期与重置 <small id="resetBadge"></small></summary><div class="box"><small id="cycle"></small>
+<p id="capacity"></p><div id="resetLog"></div><p id="resetResult" role="status"></p>
 <div id="budgets"></div>
 <details id="settings"><summary>设置账期和预算</summary>
 <p>三人共用设置。合计应为 100%，全部留空可关闭提醒。短月按月底开始。</p>
@@ -121,7 +127,7 @@ th,td{padding:10px 4px}th,td:last-child{font-size:12px}td{font-size:14px}.badge{
 <details><summary>工作量、额度和未归属怎么算？</summary>
 <p>只有从原始 Token 估算工作量时才应用模型权重，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
 <p>每周按账号重置时间划分。同一段增量只算一次。已采集工作量占比只比较有记录的设备，不能当作账号额度占比。</p>
-<p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p><p>韩国时间 · 12 月 17 日起采集。今日、昨日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。提示词每次执行同步一次，页面每分钟刷新。</p></details>
+<p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p><p>韩国时间 · 12 月 17 日起采集。今日、昨日和自定义显示累计周额度百分点，自然月按天数折算，仅作参考。账期按四周基础预算加已确认恢复量计算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。提示词每次执行同步一次，页面每分钟刷新。</p></details>
 <details><summary>旧版桌面软件下载（可选）</summary><div id="downloads" hidden><div class="line">
 <div><b>下载小组版　<small id="version" style="display:inline"></small></b><small>更新前请退出旧版。首次使用时，选择自己的名字即可同步。</small></div>
 <div id="packages"><a href="/download/mac">↓ macOS　<span id="mac"></span></a><a href="/download/windows">↓ Windows　<span id="windows"></span></a></div>
@@ -190,7 +196,7 @@ function renderHistory(){
 }
 el('more').onclick=()=>{expanded=!expanded;renderHistory()}
 el('filter').onchange=()=>{expanded=false;renderHistory()}
-let period='week',chosen=13
+let period='billing',chosen=13
 const stamp=v=>v?time(v):'暂无'
 const format=v=>v==null?'—':units(v)+'%'
 function draw(){
@@ -230,7 +236,7 @@ function draw(){
    }
   }
   const stat=put(row,'div',''),work=put(row,'div','')
-  put(stat,'small',period==='month'?'占整月额度（估算）':period==='billing'?'账期预算折算':points?'周额度累计':'本周额度估算')
+  put(stat,'small',period==='month'?'自然月折算（估算）':period==='billing'?'账期预算折算':points?'周额度累计':'本周额度估算')
   put(stat,'strong',amount(i===3?p.left:p.parts[i]))
   if(i<3){
    const o=counts[i]
@@ -321,10 +327,9 @@ function renderDaily(){
  }
 }
 function monthlyView(){
- const {periods:{month:p},now,names}=data
+ const {periods:{billing:p},billing,names}=data
  const ratio=v=>v==null?'—':format(v*p.factor)
- const month=date(now).slice(0,7),days=Math.round(7/p.factor)
- const basis=month+' · '+(month==='2026-12'?'从 17 日起采集，':'')+'按累计周额度百分点 × 7 ÷ '+days+' 天估算。已分摊用量只含已归到个人的部分。横线表示暂无法确定。'
+ const basis=billing.from+' 至 '+billing.to+' · 账期预算 '+units(billing.capacity)+' 个周额度百分点（基础 400，额外恢复 '+units(billing.extra)+'）。仅用于分摊。'
  const rows=[...names,'未归属'].map((name,i)=>[name,ratio(i===3?p.left:p.parts[i]),i===3?'不参与':format(p.share[i])])
  return {total:ratio(p.gain),basis,rows}
 }
@@ -336,10 +341,10 @@ function renderOverview(){
  el('monthBasis').textContent=basis
  el('weekTotal').textContent=pct(active?.used)
  el('weekBar').style.width=(active?.used||0)+'%'
- el('monthBar').style.width=Math.min(100,periods.month.gain*periods.month.factor)+'%'
+ el('monthBar').style.width=Math.min(100,periods.billing.gain*periods.billing.factor)+'%'
  el('resetTime').title=active?'用量快照 '+time(active.stamp*1000)+'（韩国时间）':''
  el('resetTime').textContent=active?time(active.reset*1000)+' 重置':'等待同步'
- el('monthDate').textContent=date(now).slice(0,7)==='2026-12'?'12 月 17 日起统计':Number(date(now).slice(5,7))+' 月 1 日起统计'
+ el('monthDate').textContent=data.billing.from.slice(5)+' 至 '+data.billing.to.slice(5)
  const body=el('monthRows')
  body.replaceChildren()
  rows.forEach(([name,month,share],i)=>{
@@ -350,7 +355,7 @@ function renderOverview(){
   tr.insertCell().textContent=format(i===3?week.left:week.parts[i])
   const mc=tr.insertCell()
   mc.textContent=month
-  if(i<3)mc.title='占本月已分摊用量 '+share
+  if(i<3)mc.title='占账期已分摊用量 '+share
   const state=tr.insertCell()
   if(i===3){state.textContent='';return}
   const devices=sources[i]?.list||[]
@@ -358,8 +363,57 @@ function renderOverview(){
   state.textContent=!devices.length?'未接入':!n?'待同步':n===devices.length?'已同步':n+'/'+devices.length+' 台'
   if(n)state.className='synced'
  })
- el('hint').textContent=(week.parts.some(v=>v==null)||periods.month.parts.some(v=>v==null)?'— 暂无足够数据分摊。':'')+(week.held?'截图差值待核对。':'')
+ el('hint').textContent=(week.parts.some(v=>v==null)||periods.billing.parts.some(v=>v==null)?'— 暂无足够数据分摊。':'')+(week.held?'截图差值待核对。':'')
  el('pending').textContent=data.requests?.length?'有设备待核对':''
+}
+function resetLabel(e){
+ const t=time(e.at*1000)
+ if(e.type==='normal')return t+' 正常周重置'
+ if(e.type==='overlap')return t+' 周期重叠，已隔离读数 '+format(e.held)
+ if(e.type==='stale')return t+' 历史读数已变化，旧确认已停用'
+ const state=e.amount>0?'已确认恢复 '+units(e.amount)+' 个百分点':e.amount===0?'非重置':e.type==='shift'?'重置日期提前变动，待核对':'疑似额外重置，待核对'
+ return t+' · '+format(e.before)+' → '+format(e.after)+' · '+state
+}
+async function decide(e,amount){
+ const feedback=el('resetResult')
+ const action=amount==null?'撤销本次核对':amount===0?'标记为非重置':'确认官方已恢复 '+units(amount)+' 个周额度百分点'
+ if(!confirm(resetLabel(e)+'\n'+action+'？三人的账期统计会一起更新。'))return
+ try{
+  const res=await fetch('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:e.id,amount,expected:e.amount})})
+  feedback.textContent=res.ok?'已保存。':res.status===409?'记录已变化，请核对最新状态。':'保存失败，请刷新。'
+  await refresh()
+ }catch{feedback.textContent='结果未确认，请刷新后核对。'}
+}
+function renderResets(){
+ const {resets,billing,periods}=data
+ const count=resets.filter(e=>e.id&&e.amount===null).length
+ el('resetBadge').textContent=count?count+' 条待核对':billing.extra?'额外恢复 '+units(billing.extra)+' 个百分点':''
+ el('capacity').textContent='已计入 '+units(periods.billing.gain)+' / '+units(billing.capacity)+' 个周额度百分点。基础 400，已确认恢复 '+units(billing.extra)+'。正常周重置不增加预算。'
+ const log=el('resetLog'),signature=JSON.stringify(resets)
+ if(log.dataset.signature===signature)return
+ log.dataset.signature=signature;log.replaceChildren()
+ if(!resets.length)log.textContent='暂无重置记录'
+ for(const e of [...resets].reverse()){
+  const row=document.createElement('div')
+  row.textContent=resetLabel(e);log.append(row)
+  if(!e.id)continue
+  const controls=document.createElement('div')
+  row.append(controls)
+  const button=(label,fn)=>{
+   const b=document.createElement('button');b.textContent=label;b.onclick=fn;controls.append(b)
+  }
+  if(e.amount!=null){button('撤销核对',()=>decide(e,null));continue}
+  const field=document.createElement('input')
+  field.type='number';field.min='0.01';field.max=String(e.before);field.step='0.01'
+  field.value=e.before>e.after?String(Number((e.before-e.after).toFixed(2))):''
+  field.setAttribute('aria-label','官方实际恢复的周额度百分点')
+  controls.append('实际恢复',field,'个百分点 ')
+  button('确认赠送重置',()=>{
+   if(!field.value||!field.reportValidity()){el('resetResult').textContent='请核对实际恢复量，不能超过重置前已用额度。';return}
+   decide(e,field.valueAsNumber)
+  })
+  button('非重置',()=>decide(e,0))
+ }
 }
 function summaryText(){
  const {now,active,cutoff,names,periods}=data
@@ -367,7 +421,7 @@ function summaryText(){
   '韩国时间 '+date(now)+' '+time(now).slice(-5)+'。额度单位为周额度百分点，月与账期折算另列。工作量和事件数仅辅助分析。账号最近周快照 '+(active?pct(active.used)+'（'+time(active.stamp*1000)+'，重置 '+time(active.reset*1000)+'）':'暂无'),
   cutoff?'三人共同检查至 '+time(cutoff*1000):'缺少三人完整同步，不能按日志分摊。',
   ...dailyChecks().map(x=>x.name+' '+x.checks.join('，'))]
- for(const [key,label] of [['yesterday','昨日'],['today','今日'],['week','本周'],['month','本月'],['billing','账期 '+data.billing.from+' 至 '+data.billing.to],['custom','所选范围 '+el('start').value+' 至 '+el('end').value]]){
+ for(const [key,label] of [['yesterday','昨日'],['today','今日'],['week','本周'],['month','自然月'],['billing','账期 '+data.billing.from+' 至 '+data.billing.to],['custom','所选范围 '+el('start').value+' 至 '+el('end').value]]){
   const p=periods[key]
   if(!p)continue
   lines.push(label+' · 已观测 '+units(p.gain)+'，未归属 '+units(p.left)+'，跨界未计 '+units(p.gap)+'，可比时段 '+p.windows+'，'+p.quality)
@@ -375,7 +429,8 @@ function summaryText(){
   names.forEach((name,i)=>lines.push(name+' 分摊 '+units(p.parts[i])+'，其中截图 '+units(p.official[i])+'，日志估算 '+(p.parts[i]==null?'—':units(p.estimated[i]))+'，对话匹配/可比/冲突 '+[p.observations[i].matched,p.observations[i].compared,p.observations[i].conflicts].join('/')+(key==='billing'?'，账期折算 '+(p.parts[i]==null?'—':pct(p.parts[i]*p.factor)):'')+'，去重事件 '+(data.out[i]?.at?p.requests[i]:'未知')+'，加权工作量 '+(data.out[i]?.at?units(p.work[i]):'未知')))
  }
  const {total,basis,rows}=monthlyView()
- lines.push('占整月额度估算 · 账号合计 '+total,basis,...rows.map(([name,amount,share])=>name+' 占整月额度 '+amount+'，占已分摊用量 '+share))
+ lines.push('账期预算估算 · 账号合计 '+total,basis,...rows.map(([name,amount,share])=>name+' 占账期预算 '+amount+'，占已分摊用量 '+share))
+ lines.push('重置记录（韩国时间，未确认异常不追加预算）',...data.resets.map(resetLabel))
  lines.push('按日明细（韩国时间，自 2026-12-17 起有记录的日期）。跨日差值只进入可覆盖的较长周期，日数值不能直接代替周合计。')
  lines.push('日期 | 观测/未归属/跨日未计 | '+names.join(' | ')+'（每人依次为截图/日志估算/加权工作量/去重事件数） | 未知模型或用量/缺失速度条数')
  const compact=n=>n==null?'—':String(Number(n.toFixed(4)))
@@ -400,6 +455,7 @@ el('copySummary').onclick=async()=>{
 }
 function render(){
  renderOverview()
+ renderResets()
  renderDaily()
  updateDevices??=setup(el,()=>data,refresh);updateDevices()
  const {active,now,status,cutoff}=data

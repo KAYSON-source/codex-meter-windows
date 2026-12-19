@@ -1,3 +1,4 @@
+import {sameWindow} from './resets.js'
 import {readings} from './matches.js'
 import {day} from './rules.js'
 export function validBatch(batch,now){
@@ -10,7 +11,7 @@ export function validBatch(batch,now){
 export function recordOfficial(sql,slot,id,batch){
  const [state]=sql.exec("SELECT meta FROM state WHERE slot=? AND json_extract(meta,'$.id')=? UNION ALL SELECT meta FROM secondary WHERE slot=? AND json_extract(meta,'$.id')=?",slot,id,slot,id)
  const m=state&&JSON.parse(state.meta)
- if(!m?.v8||m.id!==id||m.pending||Math.abs(m.reset-batch.reset)>5)return false
+ if(!m?.v8||m.id!==id||m.pending||!sameWindow(m.reset,batch.reset))return false
  for(const {key,bp} of batch.rows){
   sql.exec('INSERT OR IGNORE INTO observations(slot,device,chat,reset,at,bp) VALUES(?,?,?,?,?,?)',slot,id,key,m.reset,batch.at,bp)
  }
@@ -99,7 +100,7 @@ export function calibrate(sql,report,now,start,end){
  for(const [key,p] of Object.entries(report.periods)){
   const filtered=all.filter(x=>{
    const date=day(x.at)
-   if(key==='week')return report.active&&Math.abs(x.reset-report.active.reset)<=5
+   if(key==='week')return report.active&&x.at>=(report.weekFrom||0)&&sameWindow(x.reset,report.active.reset)
    if(key==='today')return date===today
    if(key==='yesterday')return date===day(now/1000-86400)
    if(key==='billing')return date>=report.billing.from&&date<=report.billing.to

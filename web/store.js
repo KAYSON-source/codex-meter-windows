@@ -1,3 +1,4 @@
+import {sameWindow} from './resets.js'
 import {saveLinks,reviewShot} from './matches.js'
 import {recordOfficial,calibrate} from './official.js'
 import {ledger} from './ledger.js'
@@ -5,7 +6,7 @@ import {init,append,archived,preferences,revise} from './archive.js'
 import {DurableObject} from 'cloudflare:workers'
 import {routeDevice,fingerprint,accepted} from './uploads.js'
 function weekWeight(record){
- return record.bins.reduce((n,b)=>n+(Math.abs(b.r-record.reset)<=5?b.w:0),0)
+ return record.bins.reduce((n,b)=>n+(sameWindow(b.r,record.reset)?b.w:0),0)
 }
 const retention=45*86400000
 export class UploadLog extends DurableObject {
@@ -19,6 +20,7 @@ export class UploadLog extends DurableObject {
   sql.exec('CREATE TABLE IF NOT EXISTS ai_jobs(ticket TEXT PRIMARY KEY,slot INTEGER,expires INTEGER)')
   sql.exec('CREATE TABLE IF NOT EXISTS chat_links(device TEXT,title TEXT,chat TEXT,legacy TEXT,PRIMARY KEY(device,title,chat))')
   sql.exec('CREATE INDEX IF NOT EXISTS chat_legacy ON chat_links(legacy)')
+  sql.exec('CREATE TABLE IF NOT EXISTS reset_decisions(id TEXT PRIMARY KEY,at INTEGER,amount REAL)')
   init(sql)
   sql.exec('CREATE TABLE IF NOT EXISTS secondary(slot INTEGER PRIMARY KEY,meta TEXT NOT NULL)')
   sql.exec('CREATE TABLE IF NOT EXISTS before_dual AS SELECT * FROM state')
@@ -81,7 +83,7 @@ export class UploadLog extends DurableObject {
    const devices=this.pairs()[slot-1].filter(m=>m?.v8&&m.id.slice(0,8)===batch.device)
    if(devices.length!==1)return {error:'device'}
    const m=devices[0]
-   if(m.pending||m.reset<=Date.now()/1000||Math.abs(m.reset-batch.reset)>5||batch.at<m.reset-604800||batch.at>=m.reset)return {error:'period'}
+   if(m.pending||m.reset<=Date.now()/1000||!sameWindow(m.reset,batch.reset)||batch.at<m.reset-604800||batch.at>=m.reset)return {error:'period'}
    return reviewShot(this.sql,slot,m.id,{...batch,reset:m.reset})
   })
  }
@@ -176,10 +178,27 @@ export class UploadLog extends DurableObject {
   const {devices,sources,history,requests,config}=await this.report()
   const now=Date.now()
   return this.ctx.storage.transactionSync(()=>{
-   const totals=ledger(devices,now,start,config,this.sql,end)
+   const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
+   const totals=ledger(devices,now,start,config,this.sql,end,decisions)
    calibrate(this.sql,totals,now,start,end)
    const changes=this.sql.exec('SELECT * FROM revisions ORDER BY at DESC LIMIT 10').toArray()
    return {...totals,sources,history,requests,config,now,changes}
+  })
+ }
+ async decideReset(id,amount,expected){
+  const {devices,config}=await this.report()
+  return this.ctx.storage.transactionSync(()=>{
+   const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
+   const current=ledger(devices,Date.now(),'2026-12-17',config,null,'2099-12-31',decisions).resets.find(x=>x.id===id)
+   if(!current||current.amount!==expected)return false
+   if(amount===null)this.sql.exec('DELETE FROM reset_decisions WHERE id=?',id)
+   else{
+    if(current.type==='stale'||amount>current.before)return false
+    this.sql.exec('INSERT OR REPLACE INTO reset_decisions VALUES(?,?,?)',id,current.at,amount)
+   }
+   this.sql.exec('DELETE FROM settled WHERE substr(k,-10)>=?',new Date(current.at*1000+32400000).toISOString().slice(0,10))
+   revise(this.sql,amount===null?'撤销重置核对':amount===0?'标记为非重置':'确认额外恢复 '+amount+' 个周额度百分点')
+   return true
   })
  }
  async budget(config){

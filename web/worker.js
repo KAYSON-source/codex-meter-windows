@@ -89,6 +89,14 @@ export default {async fetch(req,env,ctx){
   return reply({Slot:id,View:keys[0],Write:keys[id]})
  }
  const slot=keys.findIndex(k=>key==='Bearer '+k)
+ if(path==='/api/reset'&&req.method==='POST'){
+  if(!await authenticated(req,env)||req.headers.get('Origin')!==origin)return reply({},403)
+  if(!(Number(req.headers.get('Content-Length')||Infinity)<=512))return reply({},413)
+  const {id,amount,expected}=await req.json().catch(()=>null)||{}
+  if(typeof id!=='string'||!id||id.length>120||amount!==null&&(!Number.isFinite(amount)||amount<0||amount>100||Number(amount.toFixed(2))!==amount))return reply({},400)
+  const ok=await log().decideReset(id,amount,expected)
+  return reply({ok},ok?200:409)
+ }
  if(path==='/api/budget'&&req.method==='POST'){
   if(!await authenticated(req,env)||req.headers.get('Origin')!==new URL(req.url).origin)return reply({},403)
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=512))return reply({},413)
