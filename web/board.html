@@ -36,19 +36,16 @@
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
 <main>
-<div id="downloads" hidden><div class="line">
-<div><b>下载小组版　<small id="version" style="display:inline"></small></b><small>更新前请退出旧版。首次使用时，选择自己的名字即可同步。</small></div>
-<div id="packages"><a href="/download/mac">↓ macOS　<span id="mac"></span></a><a href="/download/windows">↓ Windows　<span id="windows"></span></a></div>
-</div></div>
 <p id="error" role="alert"></p>
 <div id="board" hidden>
 <div class="line"><h1>三人用量</h1><label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label></div>
+<!-- intake -->
 <article id="account"></article>
 <div id="periods"><button value="today">今日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
 <p>同一人可在两台电脑上选择同一个名字。两台设备的工作量去重后合并，共用一份预算。</p><p id="range"></p><p id="quality"></p><div class="panel"><div class="line"><h2>官方用量核对</h2><small id="coverage"></small></div>
 <p id="calibration"></p><details><summary>如何导入 Top chats？</summary>
-<p>打开小组版的「打开导入文件夹」，将本机分析页的原始截图放入，保留对话标题和 % of weekly limit 表头。也可存入 UTF-8 文本，每行写标题、空格和百分比。按文件修改时间核对，每次使用新截图。</p>
-<p>仅比较所选范围和同一周窗口内的累计差值。重名、跨成员冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据来自本机导入，未经官方接口验证。</p></details></div>
+<p>在页首选择本人，点「导入截图」，勾选并核对自己的对话。网页按标题比较，改名后重新建立基准。网页与旧软件的差值按成员取较大值，避免叠加。</p>
+<p>仅比较所选范围和同一周窗口内的累计差值。重名、跨成员冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据由成员导入，未经官方接口验证。</p></details></div>
 <div id="rows"></div>
 <p id="note"></p>
 <div class="panel"><div class="line"><h2>每日工作量</h2><small>最近 14 天 · 套餐加权</small></div>
@@ -63,12 +60,16 @@
 <div id="uploads"><div class="line"><h2>上传记录</h2><select id="filter" aria-label="按成员筛选"><option value="0">全部成员</option></select></div>
 <p>最近 60 条 · 韩国时间 · 工作量是上传时该成员的合并周累计值，不逐条相加。无变化时只检查连接。</p>
 <div id="requests"></div><div id="history"></div><button id="more" hidden>展开更多</button></div>
-<footer><p id="changes"></p>
+<footer><details><summary>旧版桌面软件下载（可选）</summary><div id="downloads" hidden><div class="line">
+<div><b>下载小组版　<small id="version" style="display:inline"></small></b><small>更新前请退出旧版。首次使用时，选择自己的名字即可同步。</small></div>
+<div id="packages"><a href="/download/mac">↓ macOS　<span id="mac"></span></a><a href="/download/windows">↓ Windows　<span id="windows"></span></a></div>
+</div></div>
+</details><p id="changes"></p>
 <details><summary>工作量、额度和未归属怎么算？</summary>
 <p>套餐加权用于分摊，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
 <p>每周按账号重置时间划分。同一段增量只算一次。已采集工作量占比只比较有记录的设备，不能当作账号额度占比。</p>
 <p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p></details>
-<p>韩国时间 · 12 月 17 日起采集。今日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。应用每 5 分钟检查，页面每分钟刷新。</p></footer></div></main>
+<p>韩国时间 · 12 月 17 日起采集。今日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。提示词每次执行同步一次，页面每分钟刷新。</p></footer></div></main>
 <script type="module">
 const el=id=>document.getElementById(id),date=t=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(5,16).replace('T',' ')
 const pct=x=>x==null?'—':Number(x.toFixed(2))+'%'
@@ -79,6 +80,8 @@ if(location.hash&&!localDevice) localStorage.removeItem('meterDevice')
 localStorage.removeItem('slot')
 if(location.hash)history.replaceState(null,'','/')
 localStorage.removeItem('view');sessionStorage.removeItem('view')
+// intake module
+let started=false
 let data
 const units=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:2})
 const resultText={moved:'已更正成员',rebound:'已更换设备',saved:'更新成功',linked:'已绑定旧记录',imported:'旧版最后快照',duplicate:'重复已跳过',empty:'等待用量',wrongMember:'设备属于其他成员',wrongDevice:'请核对设备位置',copied:'跨成员重复',partial:'日志不完整',stale:'拒绝旧快照'}
@@ -123,7 +126,7 @@ function renderHistory(){
   })
   el('history').append(line)
  }
- if(!events.length)el('history').textContent='该成员暂无上传记录。打开小组版，选择名字后点击「立即同步」。'
+ if(!events.length)el('history').textContent='该成员暂无上传记录。请在页首选名字，复制提示词到本机 Codex。'
  el('more').hidden=events.length<=6
  el('more').textContent=expanded?'收起':'展开更多'
 }
@@ -234,10 +237,11 @@ el('save').onclick=async()=>{
  }catch{el('feedback').textContent='保存失败，请刷新后重试。'}
 }
 function render(){
+ if(!started){setup(el,()=>data,refresh);started=true}
  const {active,now,status,cutoff}=data
  el('end').max=date(now);el('start').max=el('end').value||date(now);el('end').min=el('start').value
  el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')
- el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，含网页与其他设备</small>':'等待新版客户端同步')+'</div>'
+ el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，含网页与其他设备</small>':'请先复制 AI 提示词同步')+'</div>'
  draw()
  renderHistory()
  el('status').textContent=time(now)+' 更新'

@@ -18,6 +18,8 @@ export function recordOfficial(sql,slot,id,batch){
 const sum=xs=>xs.reduce((a,b)=>a+b,0)
 export function reconcile(p,rows){
  const official=[0,0,0],stats=[1,2,3].map(()=>({matched:0,compared:0,conflicts:0,latest:0}))
+ // Browser titles and desktop session IDs cannot be matched safely.
+ const web=[0,0,0]
  const byChat=new Map()
  for(const x of rows){
   const k=x.chat+'/'+x.reset
@@ -45,10 +47,12 @@ export function reconcile(p,rows){
   stats[i].compared++
   let high=0
   for(const r of spans){
-   official[i]+=Math.max(0,r.high-Math.max(high,r.low))/100
+   const target=String(first.device).startsWith("web-")?web:official
+   target[i]+=Math.max(0,r.high-Math.max(high,r.low))/100
    high=Math.max(high,r.high)
   }
  }
+ for(let i=0;i<3;i++)official[i]=Math.max(official[i],web[i])
  p.observations=stats
  const measured=sum(official)
  const original=p.parts.map(v=>v??0)

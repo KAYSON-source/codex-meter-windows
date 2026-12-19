@@ -1,0 +1,40 @@
+<style>
+#intake{background:white;border:1px solid #cfdfd8;border-radius:16px;padding:19px 22px;margin:12px 0 16px}
+#intake p{margin:8px 0 0}#intake button:disabled{opacity:.52;cursor:default}
+#intake .actions,#members{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#members button{border-radius:20px;padding:6px 17px}
+#members button[aria-pressed=true]{background:#dcf4e7;color:#145545;border-color:#17835e;font-weight:600}
+#intake .primary{background:#14634f;color:white;border-color:#14634f}
+#intake .primary:hover{background:#104436}
+#intake [role=status]{color:#096149;font-weight:600;overflow-wrap:anywhere}
+#intake textarea{width:100%;margin-top:10px}
+#review{margin-top:15px;border-top:1px solid #d7e4de;padding-top:10px}
+#drop{margin:14px 0;width:100%;background:#f4faf7;border:1px dashed #609b86;padding:17px 8px}
+#preview{display:block;max-width:100%;max-height:340px;margin:0 auto 12px}
+#readings>div{display:grid;grid-template-columns:22px minmax(0,1fr) 94px 16px;gap:6px;align-items:center;margin:7px 0}
+#readings input{min-width:0;width:100%;padding:7px}#readings input[type=checkbox]{height:18px;accent-color:#14634f}
+#shotTime{max-width:100%}#intake .actions{margin-top:12px}
+@media(max-width:690px){#intake{padding:14px}#intake>.line{display:grid;grid-template-columns:1fr}#members button{padding:6px 12px}#intake>.line>.actions{margin:0}#intake>.line>.actions button{flex:1}#readings>div{grid-template-columns:19px minmax(0,1fr) 75px 14px}}
+</style>
+<div id="intake">
+<div class="line">
+<div id="members" role="group" aria-label="选择本人"><span>我是</span></div>
+<div class="actions"><button class="primary" id="copyAI" disabled>复制 AI 提示词</button><button id="openShot" aria-expanded="false">导入截图</button></div>
+</div>
+<p>选自己的名字，把提示词粘到本机 Codex，上传一次用量。无需安装计量软件。两台电脑请分别复制。</p>
+<small>提示词含 15 分钟有效的单次授权，只发给能执行本机命令的可信 AI。可选用 Top chats 截图核对。</small>
+<textarea id="manualCopy" readonly hidden rows="4" aria-label="手动复制提示词"></textarea>
+<p role="status" id="notice"></p>
+<div id="review" hidden>
+<div class="line"><b>核对 Top chats</b><button id="clearShot">清空并关闭</button></div>
+<p>在 ChatGPT 的 Usage &amp; billing → Analytics 截图，保留对话标题和 % of weekly limit 表头。只勾选自己的对话，核对标题、数字和截图时间。</p>
+<input type="file" id="shot" accept="image/png,image/jpeg,image/webp" hidden>
+<button id="drop">选择、拖入或粘贴截图 · PNG / JPG / WebP</button>
+<img id="preview" hidden alt="待核对的截图">
+<label>截图时间（韩国时间） <input type="datetime-local" step="1" id="shotTime"></label>
+<p id="scanStatus" role="status"></p>
+<div id="readings"></div>
+<div class="actions"><button id="addRow">＋ 手动添加</button><button class="primary" id="confirmShot" disabled>确认提交</button></div>
+<p>首次提交建立基准。同一周再提交相同标题，才比较增量。重名、多人共用或无法确认的对话请跳过。截图只在浏览器识别，仅提交标题摘要、百分比、时间、重置周期和所选成员。</p>
+<small>本地识别使用 <a href="https://github.com/naptha/tesseract.js" rel="noreferrer">Tesseract.js</a> 和 <a href="https://github.com/tesseract-ocr/tessdata_fast" rel="noreferrer">中英文模型</a>。</small>
+</div></div>

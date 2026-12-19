@@ -32,8 +32,8 @@ export function price(b,plan){
  }
  return {w,c,n,unknown,assumed,u:unknown>0}
 }
-export function clean8(x,now){
- if(!/^[a-f0-9]{64}$/.test(x.hash)||!Array.isArray(x.bins)||!x.bins.length||x.bins.length>288||
+export function clean8(x,now,maxBins=288){
+ if(!/^[a-f0-9]{64}$/.test(x.hash)||!Array.isArray(x.bins)||!x.bins.length||x.bins.length>maxBins||
    !Number.isInteger(x.stamp)||x.stamp>now/1000+300||x.stamp<1797433200||!Number.isInteger(x.reset)||x.reset<=x.stamp||x.reset>x.stamp+605100||
    !Number.isFinite(x.used)||x.used<0||x.used>100||!/^[a-z0-9_-]{1,40}$/.test(x.plan)||typeof x.plan!=='string')throw Error()
  const bins=x.bins.map(({t,r,f,a,l,h,e=[]})=>{

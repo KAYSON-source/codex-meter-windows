@@ -15,6 +15,7 @@ export class UploadLog extends DurableObject {
   sql.exec('CREATE TABLE IF NOT EXISTS state(slot INTEGER PRIMARY KEY, meta TEXT, payload TEXT)')
   sql.exec('CREATE TABLE IF NOT EXISTS history(seq INTEGER PRIMARY KEY, slot INTEGER, device TEXT, platform TEXT, at INTEGER, stamp INTEGER, status TEXT, repeats INTEGER, weight REAL)')
   sql.exec('CREATE TABLE IF NOT EXISTS requests(slot INTEGER PRIMARY KEY, id TEXT, platform TEXT, ticket TEXT, issued INTEGER)')
+  sql.exec('CREATE TABLE IF NOT EXISTS ai_jobs(ticket TEXT PRIMARY KEY,slot INTEGER,expires INTEGER)')
   init(sql)
   sql.exec('CREATE TABLE IF NOT EXISTS secondary(slot INTEGER PRIMARY KEY,meta TEXT NOT NULL)')
   sql.exec('CREATE TABLE IF NOT EXISTS before_dual AS SELECT * FROM state')
@@ -63,10 +64,40 @@ export class UploadLog extends DurableObject {
   for(const row of this.sql.exec('SELECT slot,meta FROM secondary'))pairs[row.slot-1][1]=JSON.parse(row.meta)
   return pairs
  }
+ issue(slot,ticket){
+  const now=Date.now(),expires=now+900000
+  this.sql.exec('DELETE FROM ai_jobs WHERE expires<=?',now)
+  this.sql.exec('INSERT INTO ai_jobs VALUES(?,?,?)',ticket,slot,expires)
+  return expires
+ }
+ validTicket(ticket){
+  return !!this.sql.exec('SELECT 1 FROM ai_jobs WHERE ticket=? AND expires>?',ticket,Date.now()).toArray().length
+ }
+ screenshot(slot,batch){
+  return this.ctx.storage.transactionSync(()=>{
+   const active=this.pairs().flat().filter(m=>m?.v8&&!m.pending&&m.reset>Date.now()/1000).sort((a,b)=>b.stamp-a.stamp)[0]
+   if(!active||Math.abs(active.reset-batch.reset)>5||batch.at<active.reset-604800||batch.at>=active.reset)return -1
+   let added=0
+   for(const {key,bp} of batch.rows){
+    const args=[slot,'web-'+slot,key,active.reset,batch.at]
+    const [prev]=this.sql.exec('SELECT bp FROM observations WHERE slot=? AND device=? AND chat=? AND reset=? AND at=?',...args)
+    if(prev&&prev.bp!==bp)return -1
+   }
+   for(const {key,bp} of batch.rows){
+    added+=this.sql.exec('INSERT OR IGNORE INTO observations VALUES(?,?,?,?,?,?)',slot,'web-'+slot,key,active.reset,batch.at,bp).rowsWritten?1:0
+   }
+   return added
+  })
+ }
  async update(req){
   const now=Date.now()
   return this.ctx.storage.transactionSync(()=>{
    this.prune(now)
+   if(req.ticket){
+    const [job]=this.sql.exec('DELETE FROM ai_jobs WHERE ticket=? AND expires>? RETURNING slot',req.ticket,now)
+    if(!job)return {status:'expired'}
+    req.slot=job.slot
+   }
    const {slot,id,platform,record,hash,raw}=req
    const {old,extra,status:decision}=routeDevice(this.pairs(),req)
    let status=decision
@@ -123,7 +154,7 @@ export class UploadLog extends DurableObject {
     const meta=JSON.parse(from.meta)
     this.sql.exec('UPDATE state SET slot=? WHERE slot=?',slot,from.slot)
     this.sql.exec('UPDATE batches SET slot=? WHERE slot=?',slot,from.slot)
-    this.sql.exec('UPDATE observations SET slot=? WHERE slot=?',slot,from.slot)
+    this.sql.exec( "UPDATE observations SET slot=? WHERE slot=? AND device NOT LIKE 'web-%'" ,slot,from.slot)
     this.sql.exec('DELETE FROM settled')
     revise(this.sql,'成员更正，重新核算历史分摊')
     this.log(slot,meta,'moved',now)

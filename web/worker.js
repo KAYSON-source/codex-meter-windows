@@ -1,8 +1,11 @@
+import intake from './intake.html?raw'
+import client from './intake.js?raw'
+import source from './collector.cjs?raw'
 import {validBatch} from './official.js'
 import loginPage from './login.html?raw'
 import {authenticated,login} from './auth.js'
 import page from './board.html?raw'
-const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
+const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
 const reply=(obj,status=200)=>Response.json(obj,{status,headers})
 import {clean8} from './rules.js'
 import {clean} from './ledger.js'
@@ -12,7 +15,7 @@ export default {async fetch(req,env,ctx){
  const log=()=>ctx.exports.UploadLog.getByName('team')
  const path=new URL(req.url).pathname
  if(path==='/login'||path==='/logout')return login(req,env,headers)
- if(path==='/'&&req.method==='GET')return new Response(await authenticated(req,env)?page:loginPage,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
+ if(path==='/'&&req.method==='GET')return new Response(await authenticated(req,env)?page.replace('<!-- intake -->',()=>intake).replace('// intake module',()=>client.replaceAll('export function','function')):loginPage,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
  if(['/api/downloads','/download/mac','/download/windows'].includes(path)){
   if(!await authenticated(req,env))return reply({},401)
   if(req.method!=='GET')return reply({},405)
@@ -26,6 +29,49 @@ export default {async fetch(req,env,ctx){
   const name='CodexMeter-'+release.version+(mac?'-macOS.zip':'-Windows-x64.exe')
   return new Response(body,{headers:{...headers,'Content-Type':mac?'application/zip':'application/octet-stream',
    'Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'}})
+ }
+ const origin=new URL(req.url).origin
+ const script=source.replace('__ORIGIN__',origin)
+ if(path==='/collector.cjs'&&req.method==='GET')return new Response(script,{headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}})
+ if(path.startsWith('/ocr/')&&req.method==='GET'){
+  if(!await authenticated(req,env))return reply({},401)
+  const name=path.slice(5)
+  if(!['tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','eng.traineddata.gz','chi_sim.traineddata.gz'].includes(name))return reply({},404)
+  const body=await env.DATA.get('ocr6-'+name,'stream')
+  if(!body)return reply({},503)
+  return new Response(body,{headers:{...headers,'Content-Type':name.endsWith('.js')?'application/javascript':'application/octet-stream','Cache-Control':'private, max-age=86400','Cross-Origin-Resource-Policy':'same-origin'}})
+ }
+ if(['/api/ai-ticket','/api/screenshot'].includes(path)&&req.method==='POST'){
+  if(req.headers.get('Origin')!==origin||!await authenticated(req,env))return reply({},403)
+  if(!(Number(req.headers.get('Content-Length')||Infinity)<=32768))return reply({},413)
+  const {slot,batch}=await req.json().catch(()=>null)||{}
+  if(![1,2,3].includes(slot))return reply({},400)
+  if(path==='/api/ai-ticket'){
+   const token=(crypto.randomUUID()+crypto.randomUUID()).replaceAll('-','')
+   const expires=await log().issue(slot,await digest(token))
+   return reply({token,expires,sha:await digest(script)})
+  }
+  if(!validBatch(batch,Math.floor(Date.now()/1000)))return reply({},400)
+  const added=await log().screenshot(slot,batch)
+  return reply({added},added<0?409:200)
+ }
+ if(path==='/api/ai-sync'&&req.method==='POST'){
+  const auth=req.headers.get('Authorization')||''
+  if(!/^Bearer [a-f0-9]{64}$/.test(auth))return reply({},401)
+  const ticket=await digest(auth.slice(7))
+  if(!await log().validTicket(ticket))return reply({status:'expired'},403)
+  if(!(Number(req.headers.get('Content-Length')||Infinity)<=10000000))return reply({},413)
+  const id=req.headers.get('X-Meter-Device')||'',platform=req.headers.get('X-Meter-OS')
+  if(!/^[a-f0-9]{32}$/.test(id)||!['macOS','Windows'].includes(platform))return reply({},400)
+  let record
+  try{
+   const {hash,...input}=await req.json()
+   if(input.version!==8||hash!==await digest(JSON.stringify(input)))throw Error()
+   record=clean8({...input,hash},Date.now(),12000)
+   if(record.more||record.partial||record.base)throw Error()
+  }catch{return reply({},400)}
+  const result=await log().update({ticket,id,platform,record,version:'AI',hash:record.hash,raw:record.hash})
+  return reply(result,accepted.has(result.status)?200:409)
  }
  if(!env.KEYS)return reply({},503)
  const keys=JSON.parse(env.KEYS)
@@ -63,7 +109,7 @@ export default {async fetch(req,env,ctx){
   if(!/^20[0-9][0-9]-\d\d-\d\d$/.test(start)||start<'2026-12-17')return reply({},400)
   const end=new URL(req.url).searchParams.get('end')||'2099-12-31'
   if(!/^20[0-9][0-9]-\d\d-\d\d$/.test(end)||end<start)return reply({},400)
-  return reply({...await log().overview(start,end),names:env.NAMES?JSON.parse(env.NAMES):["A","B","C"]})
+  return reply({...await log().overview(start,end),titleSalt:await digest('titles/'+keys[0]),names:env.NAMES?JSON.parse(env.NAMES):["A","B","C"]})
  }
  if(slot<0)return reply({},401)
  if(path==='/api/official'&&req.method==='POST'&&slot>0){
