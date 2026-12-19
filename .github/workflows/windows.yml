@@ -46,6 +46,31 @@ jobs:
             $url = (Get-Content address.txt)[1].Trim()
             if ((Invoke-WebRequest $url).Content -notmatch 'Codex Meter') { throw 'Dashboard failed' }
           } finally { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+      - name: Select member offline and verify retry after restart
+        shell: pwsh
+        run: |
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'test-profile'
+          $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'empty-codex'
+          $env:HTTPS_PROXY = 'http://127.0.0.1:1'
+          $env:NO_PROXY = '127.0.0.1'
+          $group = @{Names=@('One','Two','Three'); Invite=('x'*43)} | ConvertTo-Json -Compress
+          $group | Set-Content group-test.json -Encoding utf8NoBOM
+          $exe = Join-Path $env:RUNNER_TEMP 'offline.exe'
+          python package_windows.py CodexMeter.exe group-test.json $exe
+          1..2 | ForEach-Object {
+            $p = Start-Process $exe -PassThru -RedirectStandardOutput offline.txt
+            try {
+              Start-Sleep -Seconds 2
+              $url = (Get-Content offline.txt)[1].Trim()
+              if ($_ -eq 1) {
+                $origin = ([uri]$url).GetLeftPart([System.UriPartial]::Authority)
+                Invoke-WebRequest $url -Method Post -Headers @{Origin=$origin} -Body @{role='2'} | Out-Null
+              }
+              $html = (Invoke-WebRequest $url).Content
+              if ($html -notmatch 'aria-current="true">✓ Two' -or $html -notmatch '重新连接' -or $html -notmatch '本机月报') { throw 'Offline selection missing' }
+              if (Test-Path "$env:APPDATA/Codex Meter/device.meter") { throw 'Unexpected pairing' }
+            } finally { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: CodexMeter-Windows-x64

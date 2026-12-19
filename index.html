@@ -4,7 +4,7 @@
 nav{margin:22px 0}nav a,nav button,.board{display:inline-block;border:1px solid #91b2a5;border-radius:10px;font:600 16px system-ui;text-decoration:none;background:white;color:#155242;cursor:pointer;padding:12px 24px;margin:6px 5px 6px 0}nav a:hover,nav button:hover,.board{background:#155242;color:white}nav form{margin:0}details nav{margin:8px 0}
 nav{background:white;border:1px solid #cee0d9;border-radius:18px;padding:20px 24px}nav p{margin:5px 0 12px;font-size:14px}.people,.people form{display:flex;gap:10px;width:100%}.people>*:not(form),.people button{flex:1;margin:0;padding:12px 4px;text-align:center}.people span{background:#dcf4e7;color:#10553f;border:1px solid #18815d;border-radius:10px;font:600 16px system-ui}nav p[role]{margin:14px 0 5px;color:#164f41}.overview{background:white;color:#155242}.board{font-size:14px;padding:10px 15px}
 </style>
-<header><b><i>&gt;_</i>Codex Meter</b><small>v0.9.0　● 本地运行　每分钟刷新</small></header>
+<header><b><i>&gt;_</i>Codex Meter</b><small>v0.9.1　● 本地运行　每分钟刷新</small></header>
 {{if .Choices}}
 <nav>
 <b>你是哪位用户？</b>
@@ -18,6 +18,8 @@ nav{background:white;border:1px solid #cee0d9;border-radius:18px;padding:20px 24
 {{if not mac}}</form>{{end}}</div>
 {{if .Member}}<p role="status">{{.Sync}}</p>{{end}}
 {{end}}
+{{if .Notice}}<em role="alert">{{.Notice}}</em>{{end}}
+{{if .Pending}}<form method="post" style="display:inline"><button class="board" name="sync" value="1">重新连接</button></form>{{end}}
 {{if .Device}}{{if mac}}<a class="board" href="meter://sync">立即同步</a>{{else}}<form method="post" style="display:inline"><button class="board" name="sync" value="1">立即同步</button></form>{{end}}{{end}}
 {{if .BoardURL}}<a class="board overview" href="{{.BoardURL}}" target="{{if mac}}_self{{else}}_blank{{end}}" rel="noreferrer">查看三人总览 ↗</a>{{end}}
 {{if .Device}}

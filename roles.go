@@ -1,13 +1,16 @@
 package main
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"time"
 )
@@ -54,19 +57,43 @@ func selectRole(id string) error {
 	if len(g.Names) != 3 || (id != "1" && id != "2" && id != "3") {
 		return errors.New("invalid role")
 	}
+	return joinMember(id, g.Invite, save)
+}
+func joinMember(id, invite string, store func(pairing) error) error {
 	req, _ := http.NewRequest("POST", board+"/api/join/"+id, nil)
-	req.Header.Set("Authorization", "Bearer "+g.Invite)
-	client := http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req.Header.Set("Authorization", "Bearer "+invite)
+	client := http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
-		return err
+		return connectionError(err)
 	}
 	defer res.Body.Close()
 	var p pairing
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1024)).Decode(&p) != nil || fmt.Sprint(p.Slot) != id || len(p.View) != 43 || len(p.Write) != 43 {
-		return errors.New("join failed")
+	if res.StatusCode != 200 {
+		return fmt.Errorf("小组服务返回 HTTP %d，请检查网络或重新下载小组版。", res.StatusCode)
 	}
-	return save(p)
+	valid := regexp.MustCompile("^[a-zA-Z0-9_-]{43}$")
+	if json.NewDecoder(io.LimitReader(res.Body, 1024)).Decode(&p) != nil || fmt.Sprint(p.Slot) != id || !valid.MatchString(p.View) || !valid.MatchString(p.Write) {
+		return errors.New("小组服务返回的数据不完整，请检查网络登录页或代理设置。")
+	}
+	if err := store(p); err != nil {
+		return errors.New("配对已响应，但无法保存到本机。请检查用户配置文件夹权限及可用空间。")
+	}
+	return nil
+}
+func connectionError(err error) error {
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	var network net.Error
+	switch {
+	case errors.As(err, &dns):
+		return errors.New("无法解析服务地址，请检查 DNS 或网络连接。")
+	case errors.As(err, &cert):
+		return errors.New("无法验证服务器证书，请检查系统时间和网络设置。")
+	case errors.As(err, &network) && network.Timeout():
+		return errors.New("连接三人总览超时，请检查当前网络和代理设置。")
+	}
+	return errors.New("未能连接三人总览，请检查网络和系统代理设置。")
 }
 func decorate(r *report) {
 	g := readGroup()

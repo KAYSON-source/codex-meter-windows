@@ -22,7 +22,7 @@ const since = "2026-12-17"
 
 var zone = time.FixedZone("KST", 9*3600)
 
-const clientVersion = "v0.9.0"
+const clientVersion = "v0.9.1"
 
 type usageEvent struct {
 	ID     string `json:"id"`
@@ -159,7 +159,7 @@ func sendSync(p pairing, id string, b []byte) (receipt, error) {
 	client := http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, e := client.Do(req)
 	if e != nil {
-		return result, e
+		return result, connectionError(e)
 	}
 	defer resp.Body.Close()
 	if (resp.StatusCode != 200 && resp.StatusCode != 409) || json.NewDecoder(io.LimitReader(resp.Body, 2048)).Decode(&result) != nil || result.Slot != p.Slot {
@@ -277,7 +277,7 @@ func publish(r *report, force bool) {
 		return
 	}
 	if e != nil {
-		r.Sync = label + "上传失败，将自动重试"
+		r.Sync = label + "上传失败，将自动重试 · " + e.Error()
 		return
 	}
 	msg := map[string]string{

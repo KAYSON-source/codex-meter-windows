@@ -63,6 +63,8 @@ type day struct {
 	totals
 }
 type report struct {
+	Notice                                                            string
+	Pending                                                           bool
 	Official                                                          string
 	Device                                                            string
 	Choices                                                           []choice

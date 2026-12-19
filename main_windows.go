@@ -66,29 +66,24 @@ func main() {
 				http.Redirect(w, r, path, http.StatusSeeOther)
 				return
 			}
-			if r.PostFormValue("sync") == "1" {
-				cache = scan(home, time.Now())
-				publish(&cache, true)
-				importOfficial(&cache, home)
-				updated = time.Now()
-				http.Redirect(w, r, path, http.StatusSeeOther)
-				return
+			if r.PostFormValue("sync") != "1" {
+				if err := queueRole(r.PostFormValue("role")); err != nil {
+					cache = scan(home, time.Now())
+					decorate(&cache)
+					cache.Notice = err.Error()
+					cache.BoardURL = board + "/"
+					updated = time.Now()
+					http.Redirect(w, r, path, http.StatusSeeOther)
+					return
+				}
 			}
-			if selectRole(r.PostFormValue("role")) != nil {
-				http.Error(w, "无法切换成员，请返回检查网络后重试。", 502)
-				return
-			}
-			cache = scan(home, time.Now())
-			publish(&cache, true)
-			importOfficial(&cache, home)
+			cache = refreshReport(home, true)
 			updated = time.Now()
 			http.Redirect(w, r, path, http.StatusSeeOther)
 			return
 		}
-		if time.Since(updated) > 5*time.Second {
-			cache = scan(home, time.Now())
-			publish(&cache, false)
-			importOfficial(&cache, home)
+		if time.Since(updated) > 45*time.Second {
+			cache = refreshReport(home, false)
 			updated = time.Now()
 		}
 		page.Execute(w, cache)
@@ -99,10 +94,9 @@ func main() {
 		for range ticker.C {
 			mu.Lock()
 			if time.Since(updated) > 45*time.Second {
-				if _, e := load(location()); e == nil {
-					cache = scan(home, time.Now())
-					publish(&cache, false)
-					importOfficial(&cache, home)
+				_, pending := os.Stat(pendingPath())
+				if _, e := load(location()); e == nil || pending == nil {
+					cache = refreshReport(home, false)
 					updated = time.Now()
 				}
 			}
