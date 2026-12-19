@@ -1,4 +1,4 @@
-import {photoTables,storePhoto,loadPhoto} from './photos.js'
+import {photoDevices,tagPhoto,photoTables,storePhoto,loadPhoto} from './photos.js'
 import {sameWindow} from './resets.js'
 import {saveLinks,reviewShot} from './matches.js'
 import {recordOfficial,calibrate} from './official.js'
@@ -46,11 +46,20 @@ export class UploadLog extends DurableObject {
    })
   }
  }
- savePhoto(slot,hash,mime,buffer){
-  return this.ctx.storage.transactionSync(()=>storePhoto(this.sql,slot,hash,mime,buffer))
+ setPhotoSource(id,slot,device){
+  const source=photoDevices(this.pairs())[slot-1].find(m=>m.device===device)
+  if(device&&!source)return false
+  if(!this.sql.exec('SELECT id FROM photos WHERE id=? AND slot=?',id,slot).toArray().length)return false
+  tagPhoto(this.sql,id,source)
+  return true
+ }
+ savePhoto(slot,hash,mime,buffer,device){
+  const source=photoDevices(this.pairs())[slot-1].find(m=>m.device===device)
+  if(device&&!source)return null
+  return this.ctx.storage.transactionSync(()=>storePhoto(this.sql,slot,hash,mime,buffer,source))
  }
  photos(){
-  return this.sql.exec('SELECT id,slot,at,mime,size FROM photos ORDER BY at DESC,id').toArray()
+  return {devices:photoDevices(this.pairs()),photos:this.sql.exec('SELECT id,slot,at,mime,size,device,platform FROM photos LEFT JOIN photo_sources USING(id) ORDER BY at DESC,id').toArray()}
  }
  photo(id){return loadPhoto(this.sql,id)}
  write(slot,meta,record){

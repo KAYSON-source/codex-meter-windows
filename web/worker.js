@@ -24,24 +24,30 @@ export default {async fetch(req,env,ctx){
  if(path==='/api/photos'||path.startsWith('/api/photos/')){
   if(!await authenticated(req,env))return reply({},401)
   if(req.method==='GET'&&path==='/api/photos'){
-   return reply({names:env.NAMES?JSON.parse(env.NAMES):['A','B','C'],photos:await log().photos()})
+   return reply({names:env.NAMES?JSON.parse(env.NAMES):['A','B','C'],...await log().photos()})
   }
   if(req.method==='GET'&&/^\/api\/photos\/[a-f0-9-]{36}$/.test(path)){
    const photo=await log().photo(path.split('/').pop())
    if(!photo)return reply({},404)
    return new Response(photo.buffer,{headers:{...headers,'Content-Type':photo.mime,'Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; sandbox"}})
   }
-  if(req.method!=='POST'||path!=='/api/photos')return reply({},405)
+  if(!['POST','PATCH'].includes(req.method))return reply({},405)
   if(req.headers.get('Origin')!==new URL(req.url).origin)return reply({},403)
   const slot=Number(req.headers.get('X-Photo-Member'))
   if(![1,2,3].includes(slot))return reply({},400)
+  const device=req.headers.get('X-Photo-Device')||''
+  if(req.method==='PATCH'&&/^\/api\/photos\/[a-f0-9-]{36}$/.test(path)){
+   return await log().setPhotoSource(path.split('/').pop(),slot,device)?reply({ok:true}):reply({},409)
+  }
+  if(req.method!=='POST'||path!=='/api/photos')return reply({},405)
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=photoLimit))return reply({},413)
   const bytes=await req.arrayBuffer()
   if(bytes.byteLength>photoLimit)return reply({},413)
   const mime=imageType(new Uint8Array(bytes))
   if(!mime)return reply({},415)
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')
-  return reply(await log().savePhoto(slot,hash,mime,bytes))
+  const result=await log().savePhoto(slot,hash,mime,bytes,device)
+  return result?reply(result):reply({},409)
  }
  if(['/api/downloads','/download/mac','/download/windows'].includes(path)){
   if(!await authenticated(req,env))return reply({},401)

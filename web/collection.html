@@ -13,6 +13,8 @@ button:hover:not(:disabled),button[aria-pressed=true]{background:#def5e9;border-
 button:disabled{opacity:.48;cursor:default}
 .primary,.primary:hover:not(:disabled){background:#086650;color:white;border-color:#086650;padding:10px 22px}
 .primary:hover:not(:disabled){background:#104436}
+#source{margin-bottom:12px}#source[hidden]{display:none}
+figcaption select{width:100%;margin-top:4px;padding:4px;font-size:12px}
 #drop{margin:0 0 14px;min-height:104px;text-align:center;background:#f4fbf8;border:1.5px dashed #72af99;border-radius:12px;display:grid;place-content:center;gap:10px}
 #drop.active{background:#dff5e9}
 #drop strong{font-size:17px}
@@ -30,7 +32,8 @@ figcaption{font-size:13px;margin-top:5px}figcaption a{float:right}
 @media(max-width:540px){section{padding:16px 13px}.row{gap:6px} #filters>*{padding:7px 8px;font-size:14px}#filters input{flex:1}#send{width:100%;margin-top:6px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}}
 </style>
 <section>
-<div id="drop" tabindex="0">
+<label class="row" id="source" hidden>截图设备<select id="device"></select></label>
+<div id="drop"  tabindex="0">
 <strong><kbd id="key">Ctrl + V</kbd> 粘贴截图</strong>
 <div>也可拖入多张图片，或<button id="pick">选择图片</button></div>
 <input hidden id="files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple>
@@ -60,16 +63,43 @@ function show(open){
  if(open)refresh()
 }
 toggle.onclick=()=>show(host.hidden)
-host.addEventListener('member',e=>{slot=e.detail;update()})
+host.addEventListener('member',e=>{slot=e.detail;chooseDevice(true);update()})
 document.getElementById('refresh').addEventListener('click',()=>{if(!host.hidden)refresh()})
 const make=(tag,label)=>{const e=document.createElement(tag);if(label)e.textContent=label;return e}
-let names=[],slot=0,photos=[],shown=[],pending=[],sending=false,packing=false
+let devices=[],names=[],slot=0,photos=[],shown=[],pending=[],sending=false,packing=false
+function options(select,member,current){
+ select.replaceChildren(new Option('未指定（可选）',''))
+ for(const m of devices[member-1]||[]){
+  select.add(new Option(m.platform+(m.platform===m.device?'':' · '+m.device),m.device))
+ }
+ if(current&&Array.from(select.options).some(o=>o.value===current))select.value=current
+}
+function chooseDevice(reset=false){
+ const select=$('device')
+ $('source').hidden=!slot||!devices.length
+ options(select,slot,reset?'':select.value)
+}
+function sourcePicker(p){
+ const select=make('select')
+ select.ariaLabel=names[p.slot-1]+' 截图设备'
+ options(select,p.slot,p.device)
+ if(p.device&&!select.value)select.add(new Option(p.platform+' · '+p.device,p.device,true,true))
+ select.onchange=async()=>{
+  select.disabled=true
+  try{
+   await api(url(p),{method:'PATCH',headers:{'X-Photo-Member':String(p.slot),'X-Photo-Device':select.value}})
+   await refresh()
+  }catch(e){select.value=p.device||'';$('result').textContent=e.message}
+  finally{select.disabled=false}
+ }
+ return select
+}
 const stamp=at=>new Date(at+9*3600000).toISOString().slice(0,19).replace('T',' ')
 const url=p=>'/api/photos/'+p.id
-const filename=p=>names[p.slot-1].replace(/[^a-zA-Z0-9_-]/g,'_')+'_'+stamp(p.at).replace(/[ :]/g,'-')+'_'+p.id+'.'+p.mime.slice(6)
+const filename=p=>names[p.slot-1].replace(/[^a-zA-Z0-9_-]/g,'_')+(p.device?'_'+p.device:'')+'_'+stamp(p.at).replace(/[ :]/g,'-')+'_'+p.id+'.'+p.mime.slice(6)
 async function api(path,options){
  const r=await fetch(path,options)
- if(!r.ok)throw Error(({401:'登录已过期，请重新登录',413:'单张图片不能超过 20 MB',415:'请使用 PNG、JPEG、WebP 或 GIF'})[r.status]||'请求失败，请刷新列表核对')
+ if(!r.ok)throw Error(({409:'设备信息已变化，请刷新后重新选择',401:'登录已过期，请重新登录',413:'单张图片不能超过 20 MB',415:'请使用 PNG、JPEG、WebP 或 GIF'})[r.status]||'请求失败，请刷新列表核对')
  return r
 }
 function render(){
@@ -81,7 +111,7 @@ function render(){
   const card=make('figure'),link=make('a'),img=make('img'),save=make('a','下载'),name=names[p.slot-1]
   link.href=save.href=url(p);link.target='_blank';link.rel='noopener';save.download=filename(p)
   img.loading='lazy';img.alt=name+' 的截图';img.src=url(p);link.append(img)
-  const caption=make('figcaption');caption.append(save,make('b',name),make('br'),make('small',stamp(p.at)))
+  const caption=make('figcaption');caption.append(save,make('b',name),make('br'),make('small',stamp(p.at)),sourcePicker(p))
   card.append(link,caption);return card
  }))
 }
@@ -94,10 +124,11 @@ async function refresh(){
     $('who').add(new Option(name,i+1))
    })
   }
-  photos=data.photos;render();update();$('result').textContent=''
+  devices=data.devices;chooseDevice();photos=data.photos;render();update();$('result').textContent=''
  }catch(e){$('result').textContent=e.message;$('empty').textContent=''}
 }
 function update(){
+ $('device').disabled=sending
  $('send').disabled=sending||!slot||!names.length||!pending.length
  $('send').textContent=sending?'上传中…':!pending.length?'上传原图':!slot?'请先选择名字':!names.length?'加载中…':'上传给 '+names[slot-1]+' · '+pending.length+' 张'
  $('queue').replaceChildren(...pending.map(item=>{
@@ -128,12 +159,12 @@ $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('active')}
 $('drop').ondragleave=()=>$('drop').classList.remove('active')
 $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('active');add(e.dataTransfer.files)}
 $('send').onclick=async()=>{
- const owner=slot
+ const owner=slot,device=$('device').value
  sending=true;update()
  let saved=0,duplicate=0,error=''
  for(const item of [...pending]){
   try{
-   const r=await api('/api/photos',{method:'POST',headers:{'X-Photo-Member':String(owner)},body:item.file})
+   const r=await api('/api/photos',{method:'POST',headers:{'X-Photo-Member':String(owner),'X-Photo-Device':device},body:item.file})
    const data=await r.json()
    if(!data.id)throw Error('请刷新列表核对')
    if(data.duplicate)duplicate++;else saved++
@@ -179,7 +210,7 @@ $('pack').onclick=async()=>{
    const bytes=new Uint8Array(await (await api(url(p))).arrayBuffer())
    if(bytes.length!==p.size)throw Error('图片不完整，请重新下载')
    entries.push({name:filename(p),bytes,at:p.at})
-   index.push({file:filename(p),member:names[p.slot-1],uploadedAt:stamp(p.at).replace(' ','T')+'+09:00'})
+   index.push({file:filename(p),member:names[p.slot-1],device:p.device,platform:p.platform,uploadedAt:stamp(p.at).replace(' ','T')+'+09:00'})
   }
   entries.push({name:'index.json',bytes:new TextEncoder().encode(JSON.stringify(index,null,2)),at:Date.now()})
   const a=make('a');a.href=URL.createObjectURL(zip(entries));a.download='screenshots-'+stamp(Date.now()).slice(0,10)+'.zip';a.click()
