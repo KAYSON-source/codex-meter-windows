@@ -207,6 +207,10 @@ function draw(){
  el('coverage').textContent='截图差值覆盖 '+(p.gain&&matched?format(100*matched/p.gain):'—')
  const comparisons=counts.reduce((n,x)=>n+x.compared,0)
  el('calibration').textContent=(p.held?'差值超过已观测额度，暂不计入。':comparisons?'可对比 '+comparisons+' 项 · 已匹配 '+amount(matched)+' · 剩余估算 '+amount(p.estimated.reduce((a,b)=>a+b,0)):'首次导入只建立基准。再次导入同一会话后，核对新增额度。')
+ if(p.reviewed){
+  el('coverage').textContent='截图估算覆盖 '+format(p.rate)
+  el('calibration').textContent='按可见会话累计值估算，截图日期可能跨周期。未叠加历史差值和日志。'
+ }
  el('rows').replaceChildren()
  function put(parent,tag,text){
   const node=document.createElement(tag);node.textContent=text;parent.append(node);return node
@@ -236,12 +240,14 @@ function draw(){
   put(stat,'strong',amount(i===3?p.left:p.parts[i]))
   if(i<3){
    const o=counts[i]
-   if(o.matched){
+   if(p.reviewed){
+    put(stat,'small',p.parts[i]==null?'待确认':'截图估算 · '+data.photoReview.sources[i].length+' 张')
+   }else if(o.matched){
     put(info,'small','核对 '+stamp(o.latest*1000)+' · '+o.matched+' 项'+(o.conflicts?' · 冲突 '+o.conflicts+' 项':''))
     if(o.conflicts)put(info,'small','冲突项已排除')
    }
-   put(stat,'small','截图核对 '+(o.compared&&!p.held?amount(p.official[i]):'—'))
-   put(stat,'small','日志估算 '+(p.parts[i]!=null?amount(p.estimated[i]):'—'))
+   if(!p.reviewed)put(stat,'small','截图核对 '+(o.compared&&!p.held?amount(p.official[i]):'—'))
+   if(!p.reviewed)put(stat,'small','日志估算 '+(p.parts[i]!=null?amount(p.estimated[i]):'—'))
    put(stat,'small','占已分摊 '+format(p.share[i]))
    const total=p.work.reduce((a,b)=>a+b,0)
    if(data.out[i].at&&total>0&&data.out.filter(x=>x.at).length>1)put(stat,'small','占已采集工作量 '+format(p.work[i]*100/total))
@@ -348,9 +354,9 @@ function renderOverview(){
   const dot=document.createElement('span')
   dot.className='badge';dot.style.setProperty('--color',colors[i]||'#a5afad')
   person.append(dot,name)
-  tr.insertCell().textContent=format(i===3?week.left:week.parts[i])
+  tr.insertCell().textContent=week.reviewed&&i<3&&week.parts[i]==null?'待确认':format(i===3?week.left:week.parts[i])
   const mc=tr.insertCell()
-  mc.textContent=month
+  mc.textContent=periods.billing.reviewed&&i<3&&month==='—'?'待确认':month
   if(i<3)mc.title='占账期已分摊用量 '+share
   const state=tr.insertCell()
   if(i===3){state.textContent='';return}
@@ -360,6 +366,10 @@ function renderOverview(){
   if(n)state.className='synced'
  })
  el('hint').textContent=(week.parts.some(v=>v==null)||periods.billing.parts.some(v=>v==null)?'— 暂无足够数据分摊。':'')+(week.held?'截图差值待核对。':'')
+ if(data.photoReview){
+  const reviewed=[week.reviewed?'本周':'',periods.billing.reviewed?'账期':''].filter(Boolean).join('、')
+  el('hint').textContent=reviewed?reviewed+'按截图估算 · '+time(data.photoReview.at)+' 更新 · 截图可能跨周期，缺失用量保留在未归属。':'截图估算待重新核对，暂显示原有统计。'
+ }
  el('pending').textContent=data.requests?.length?'有设备待核对':''
 }
 function resetLabel(e){
@@ -413,7 +423,7 @@ function renderResets(){
 }
 function summaryText(){
  const {now,active,cutoff,names,periods}=data
- const lines=['本报告只含用量记录与历史读数，新上传的原图未计入本报告，请核对时间和重叠记录。请统一分析以下三人用量，给出各人周、月和账期占比，核对总量、异常增量、各设备同步与截图缺口。区分截图核对和日志估算，不虚构准确率。各周期重叠，不能相加。官方周额度快照和截图占比按原值读取，截图差值已包含在个人数值中，不能再加。加权工作量已处理模型系数，所有汇总值都不要再除以 3。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
+ const lines=['标为截图估算的周期已按已分析的原图汇总，不能再加历史差值、日志或其他周期的值，请核对时间和重叠记录。请统一分析以下三人用量，给出各人周、月和账期占比，核对总量、异常增量、各设备同步与截图缺口。区分截图核对和日志估算，不虚构准确率。各周期重叠，不能相加。官方周额度快照和截图占比按原值读取，截图差值已包含在个人数值中，不能再加。加权工作量已处理模型系数，所有汇总值都不要再除以 3。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
   '韩国时间 '+date(now)+' '+time(now).slice(-5)+'。额度单位为周额度百分点，月与账期折算另列。工作量和事件数仅辅助分析。账号最近周快照 '+(active?pct(active.used)+'（'+time(active.stamp*1000)+'，重置 '+time(active.reset*1000)+'）':'暂无'),
   cutoff?'三人共同检查至 '+time(cutoff*1000):'缺少三人完整同步，不能按日志分摊。',
   ...dailyChecks().map(x=>x.name+' '+x.checks.join('，'))]
@@ -422,6 +432,10 @@ function summaryText(){
   if(!p)continue
   lines.push(label+' · 已观测 '+units(p.gain)+'，未归属 '+units(p.left)+'，跨界未计 '+units(p.gap)+'，可比时段 '+p.windows+'，'+p.quality)
   if(p.held)lines.push('截图差值超出已观测量，暂缓计入 '+units(p.held))
+  if(p.reviewed){
+   names.forEach((name,i)=>lines.push(name+' 截图估算 '+(p.parts[i]==null?'待确认':format(p.parts[i]*p.factor))+'，已分析 '+data.photoReview.sources[i].length+' 张'))
+   continue
+  }
   names.forEach((name,i)=>lines.push(name+' 分摊 '+units(p.parts[i])+'，其中截图 '+units(p.official[i])+'，日志估算 '+(p.parts[i]==null?'—':units(p.estimated[i]))+'，对话匹配/可比/冲突 '+[p.observations[i].matched,p.observations[i].compared,p.observations[i].conflicts].join('/')+(key==='billing'?'，账期折算 '+(p.parts[i]==null?'—':pct(p.parts[i]*p.factor)):'')+'，去重事件 '+(data.out[i]?.at?p.requests[i]:'未知')+'，加权工作量 '+(data.out[i]?.at?units(p.work[i]):'未知')))
  }
  const {total,basis,rows}=monthlyView()

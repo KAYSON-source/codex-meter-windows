@@ -4,6 +4,12 @@ const ttl=12*60*60
 const cookie=(value,maxAge)=>name+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+maxAge
 const signKey=env=>crypto.subtle.importKey('raw',text.encode(env.SESSION_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])
 const sign=async(key,value)=>new Uint8Array(await crypto.subtle.sign('HMAC',key,text.encode(value)))
+export async function verifyReview(req,env,body){
+ const ts=req.headers.get('X-Review-Time'),signature=req.headers.get('X-Review-Signature')
+ if(!env.SESSION_KEY||!/^\d{13}$/.test(ts)||Math.abs(Date.now()-Number(ts))>120000||!/^[a-f0-9]{64}$/.test(signature))return false
+ const mac=Uint8Array.from(signature.match(/../g),s=>parseInt(s,16))
+ return crypto.subtle.verify('HMAC',await signKey(env),mac,text.encode('photo-review:'+ts+':'+body))
+}
 export async function authenticated(req,env){
  const value=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)
  if(!env.SESSION_KEY||!env.BOARD_PASSWORD||!value)return false

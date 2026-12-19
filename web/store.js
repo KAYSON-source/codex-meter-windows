@@ -1,3 +1,4 @@
+import {analysisTables,latestReview,saveReview,applyReview} from './analysis.js'
 import {photoDevices,tagPhoto,photoTables,storePhoto,loadPhoto} from './photos.js'
 import {sameWindow} from './resets.js'
 import {saveLinks,reviewShot} from './matches.js'
@@ -23,6 +24,7 @@ export class UploadLog extends DurableObject {
   sql.exec('CREATE INDEX IF NOT EXISTS chat_legacy ON chat_links(legacy)')
   sql.exec('CREATE TABLE IF NOT EXISTS reset_decisions(id TEXT PRIMARY KEY,at INTEGER,amount REAL)')
   photoTables(sql)
+  analysisTables(sql)
   init(sql)
   sql.exec('CREATE TABLE IF NOT EXISTS secondary(slot INTEGER PRIMARY KEY,meta TEXT NOT NULL)')
   sql.exec('CREATE TABLE IF NOT EXISTS before_dual AS SELECT * FROM state')
@@ -199,8 +201,18 @@ export class UploadLog extends DurableObject {
    const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
    const totals=ledger(devices,now,start,config,this.sql,end,decisions)
    calibrate(this.sql,totals,now,start,end)
+   applyReview(totals,latestReview(this.sql,totals.billing.from))
    const changes=this.sql.exec('SELECT * FROM revisions ORDER BY at DESC LIMIT 10').toArray()
    return {...totals,sources,history,requests,config,now,changes}
+  })
+ }
+ async reviewPhotos(input){
+  const {devices,config}=await this.report()
+  return this.ctx.storage.transactionSync(()=>{
+   const now=Date.now()
+   const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
+   const totals=ledger(devices,now,'2026-12-17',config,null,'2099-12-31',decisions)
+   return saveReview(this.sql,totals,input,now)
   })
  }
  async decideReset(id,amount,expected){

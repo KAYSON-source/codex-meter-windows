@@ -5,7 +5,7 @@ import client from './intake.js?raw'
 import source from './collector.cjs?raw'
 import {validBatch} from './official.js'
 import loginPage from './login.html?raw'
-import {authenticated,login} from './auth.js'
+import {authenticated,login,verifyReview} from './auth.js'
 import page from './board.html?raw'
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
 const reply=(obj,status=200)=>Response.json(obj,{status,headers})
@@ -20,6 +20,15 @@ export default {async fetch(req,env,ctx){
  if((path==='/'||path==='/usage')&&req.method==='GET'){
   const body=await authenticated(req,env)?page.replace('<!-- intake -->',()=>intake+'\n'+collection).replace('// intake module',()=>client.replaceAll('export function','function')):loginPage
   return new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
+ }
+ if(path==='/api/photo-review'&&req.method==='POST'){
+  if(!(Number(req.headers.get('Content-Length')||Infinity)<=131072))return reply({},413)
+  const body=await req.text()
+  if(!await verifyReview(req,env,body))return reply({},403)
+  let input
+  try{input=JSON.parse(body)}catch{return reply({},400)}
+  const result=await log().reviewPhotos(input)
+  return result?reply(result):reply({},409)
  }
  if(path==='/api/photos'||path.startsWith('/api/photos/')){
   if(!await authenticated(req,env))return reply({},401)
