@@ -75,3 +75,18 @@ test('server plan rules preserve raw credit equivalents and flag unsupported mod
  const result=price(b,'prolite')
  assert.equal(result.w,200);assert.equal(result.c,600);assert.equal(result.unknown,1)
 })
+test('daily cumulative submissions match a single-day query and never add the previous reading',()=>{
+ const t=Date.parse('2026-12-18T00:00:00+09:00')/1000
+ const samples=[1,2,3].map(w=>{
+  const d=make(w)
+  d.bins=d.bins.map((b,i)=>({...b,t:t-7200+1800*i,l:20+i,h:21+i}))
+  d.used=25
+  return d
+ })
+ const result=ledger(samples,now,'2026-12-17',undefined,null,'2026-12-17')
+ assert.deepEqual(result.periods.yesterday,result.periods.custom)
+ assert.equal(result.periods.today.gain,1)
+ assert.equal(result.periods.week.gain,25)
+ assert.equal(result.periods.yesterday.work[0],4)
+ assert.deepEqual(ledger(samples,now).periods.week,result.periods.week)
+})

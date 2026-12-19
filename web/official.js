@@ -93,6 +93,7 @@ export function calibrate(sql,report,now,start,end){
    const date=day(x.at)
    if(key==='week')return report.active&&Math.abs(x.reset-report.active.reset)<=5
    if(key==='today')return date===today
+   if(key==='yesterday')return date===day(now/1000-86400)
    if(key==='billing')return date>=report.billing.from&&date<=report.billing.to
    if(key==='month')return date.slice(0,7)===today.slice(0,7)
    return date>=start&&date<=end

@@ -33,6 +33,11 @@
 .machine+.machine{margin-top:12px;border-top:1px dashed #bfd2cc;padding-top:10px}
 #rows .machine small:first-child{color:#15594a;font-weight:600}
 #requests button{margin:4px 6px 4px 0}
+#dailyPeople{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#dailyPeople>div{border-left:3px solid #97b7aa;padding-left:12px}
+#dailyPeople small{display:block}
+#dailyPeople .pending{color:#94571e}
+@media(max-width:690px){#dailyPeople{grid-template-columns:1fr}#dailyPeople>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}}
 </style>
 <header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
 <main>
@@ -41,7 +46,11 @@
 <div class="line"><h1>三人用量</h1><label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label></div>
 <!-- intake -->
 <article id="account"></article>
-<div id="periods"><button value="today">今日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
+<div class="panel"><div class="line"><h2>每日核对</h2><button id="copySummary">复制用量汇总给 AI</button></div>
+<p id="dailyStatus"></p><div id="dailyPeople"></div>
+<p>每天用完后，在当天使用过的每台电脑上同步一次。按使用时间去重，上传次数不影响用量。次日可选「昨日」查看。跨天缺口不分给个人。</p>
+<small id="copyResult" role="status"></small><textarea hidden readonly id="summaryFallback" rows="6" style="width:100%" aria-label="手动复制用量汇总"></textarea></div>
+<div id="periods"><button value="today">今日</button><button value="yesterday">昨日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
 <p>同一人可在两台电脑上选择同一个名字。两台设备的工作量去重后合并，共用一份预算。</p><p id="range"></p><p id="quality"></p><div class="panel"><div class="line"><h2>官方用量核对</h2><small id="coverage"></small></div>
 <p id="calibration"></p><details><summary>如何导入 Top chats？</summary>
 <p>在页首选择本人，点「导入截图」，勾选并核对自己的对话。网页按标题比较，改名后重新建立基准。网页与旧软件的差值按成员取较大值，避免叠加。</p>
@@ -69,7 +78,7 @@
 <p>套餐加权用于分摊，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
 <p>每周按账号重置时间划分。同一段增量只算一次。已采集工作量占比只比较有记录的设备，不能当作账号额度占比。</p>
 <p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p></details>
-<p>韩国时间 · 12 月 17 日起采集。今日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。提示词每次执行同步一次，页面每分钟刷新。</p></footer></div></main>
+<p>韩国时间 · 12 月 17 日起采集。今日、昨日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。提示词每次执行同步一次，页面每分钟刷新。</p></footer></div></main>
 <script type="module">
 const el=id=>document.getElementById(id),date=t=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(5,16).replace('T',' ')
 const pct=x=>x==null?'—':Number(x.toFixed(2))+'%'
@@ -137,7 +146,7 @@ const stamp=v=>v?time(v):'暂无'
 const format=v=>v==null?'—':units(v)+'%'
 function draw(){
  const {periods,sources,names,now,billing,config}=data
- const p=periods[period],points=['today','custom'].includes(period)
+ const p=periods[period],points=['today','yesterday','custom'].includes(period)
  const amount=v=>v==null?'—':points?units(v)+' 个百分点':format(v*p.factor)
  el('custom').hidden=period!=='custom'
  for(const btn of el('periods').children)btn.setAttribute('aria-pressed',btn.value===period)
@@ -166,7 +175,7 @@ function draw(){
     const block=put(info,'div','')
     block.className='machine'
     put(block,'small',deviceLabel(machine)+(machines.length>1&&isLocal(machine)?' · 本机':'')+' · '+(machine.version||(machine.pending?'待同步':'旧版，请更新')))
-    put(block,'small',machine.seen?((now-machine.seen<900000?'近期在线':'未连接')+' · 检查 '+stamp(machine.seen)):'等待首次同步')
+    put(block,'small',machine.seen?((date(now)===date(machine.seen)?'今日已检查':'今日未检查')+' · 检查 '+stamp(machine.seen)):'等待首次同步')
     put(block,'small','上传 '+stamp(machine.at)+' · 用量 '+stamp(machine.lastUse*1000))
     put(block,'small',(machine.pending?'等待同步 · ':machine.partial?'存在漏读 · ':'')+'上次跳过重叠 '+(machine.skipped??0)+' 条')
    }
@@ -236,7 +245,53 @@ el('save').onclick=async()=>{
   el('feedback').textContent='已保存';el('settings').open=false;await refresh()
  }catch{el('feedback').textContent='保存失败，请刷新后重试。'}
 }
+function dailyChecks(){
+ const {now,sources,names}=data
+ return names.map((name,i)=>{
+  const devices=sources[i]?.list||[]
+  const fresh=m=>!m.partial&&!m.pending&&m.seen&&date(m.seen)===date(now)
+  const checks=devices.map(m=>m.platform+' '+(m.pending||m.partial?'同步不完整':fresh(m)?time(m.seen).slice(-5)+' 已同步':m.seen?'上次 '+time(m.seen):'待同步'))
+  return {name,checks:checks.length?checks:['尚未接入'],any:devices.some(fresh),all:devices.length&&devices.every(fresh)}
+ })
+}
+function renderDaily(){
+ const people=dailyChecks()
+ el('dailyStatus').textContent=date(data.now)+' · 韩国时间 · 今日已有 '+people.filter(x=>x.any).length+' / 3 人同步至少一台设备'
+ el('dailyPeople').replaceChildren()
+ for(const x of people){
+  const block=document.createElement('div'),b=document.createElement('b')
+  b.textContent=x.name;block.append(b)
+  for(const check of x.checks){
+   const label=document.createElement('small');label.textContent=check
+   if(!check.endsWith('已同步'))label.className='pending'
+   block.append(label)
+  }
+  el('dailyPeople').append(block)
+ }
+}
+function summaryText(){
+ const {now,active,cutoff,names,periods}=data
+ const lines=['请用以下看板数据核算三人用量并指出缺失。各周期重叠，不能相加。截图差值已包含在个人数值中，不能再加。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
+  '韩国时间 '+date(now)+' '+time(now).slice(-5)+'。各数值单位为周额度百分点，月折算另列。账号最近周快照 '+(active?pct(active.used)+'（'+time(active.stamp*1000)+'，重置 '+time(active.reset*1000)+'）':'暂无'),
+  cutoff?'三人共同检查至 '+time(cutoff*1000):'缺少三人完整同步，不能按日志分摊。',
+  ...dailyChecks().map(x=>x.name+' '+x.checks.join('，'))]
+ for(const [key,label] of [['yesterday','昨日'],['today','今日'],['week','本周'],['month','本月']]){
+  const p=periods[key]
+  if(!p)continue
+  lines.push(label+' · 已观测 '+units(p.gain)+'，未归属 '+units(p.left)+'，跨界未计 '+units(p.gap)+'，可比时段 '+p.windows+'，'+p.quality)
+  names.forEach((name,i)=>lines.push(name+' 分摊 '+units(p.parts[i])+'，其中截图 '+units(p.official[i])+'，去重事件 '+(data.out[i]?.at?p.requests[i]:'未知')+'，加权工作量 '+(data.out[i]?.at?units(p.work[i]):'未知')+(key==='month'?'，月预算估算 '+(p.parts[i]==null?'—':pct(p.parts[i]*p.factor)) :'')))
+ }
+ lines.push('月折算按累计周额度百分点 × 7 ÷ 当月天数。未显示的个人数值暂不可确定。')
+ return lines.join('\n')
+}
+el('copySummary').onclick=async()=>{
+ const text=summaryText(),fallback=el('summaryFallback')
+ fallback.hidden=true
+ try{await navigator.clipboard.writeText(text);el('copyResult').textContent='已复制昨日、今日、本周和本月汇总。可粘贴给 AI 核算，不含授权码。'}
+ catch{fallback.value=text;fallback.hidden=false;fallback.select();el('copyResult').textContent='请手动复制已选中的汇总。'}
+}
 function render(){
+ renderDaily()
  if(!started){setup(el,()=>data,refresh);started=true}
  const {active,now,status,cutoff}=data
  el('end').max=date(now);el('start').max=el('end').value||date(now);el('end').min=el('start').value

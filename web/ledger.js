@@ -86,8 +86,8 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  const cutoff=complete?Math.min(...devices.map(d=>d.at/1000)):0
  const groups=[],trend=new Map()
  const summary=()=>({gain:null,gap:0,parts:trio(),work:trio(),credits:trio(),requests:trio(),unknown:0,assumed:0,windows:0,closed:0})
- const periods={today:summary(),week:summary(),month:summary(),billing:summary(),custom:summary()}
- const targets=(date,week)=>[...(date===today?[periods.today]:[]),...(week?[periods.week]:[]),...(date>=month?[periods.month]:[]),...(date>=billing.from?[periods.billing]:[]),...(date>=start&&date<=end?[periods.custom]:[])]
+ const periods={today:summary(),yesterday:summary(),week:summary(),month:summary(),billing:summary(),custom:summary()}
+ const targets=(date,week)=>[...(date===today?[periods.today]:[]),...(date===shift(today,-1)?[periods.yesterday]:[]),...(week?[periods.week]:[]),...(date>=month?[periods.month]:[]),...(date>=billing.from?[periods.billing]:[]),...(date>=start&&date<=end?[periods.custom]:[])]
  devices.forEach((d,i)=>d?.bins.forEach(b=>{
   let g=groups.find(g=>Math.abs(g.reset-b.r)<=5)
   if(!g){g={reset:b.r,bins:new Map(),week:!!active&&Math.abs(active.reset-b.r)<=5};groups.push(g)}
@@ -115,7 +115,7 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  for(const g of groups){
   for(const d of allocate(g,complete,cutoff,now,sql)){
    for(const p of targets(d.date,g.week)){
-    const from=p===periods.month?month:p===periods.billing?billing.from:p===periods.custom?start:p===periods.today?today:day(g.reset-604800)
+    const from=p===periods.month?month:p===periods.billing?billing.from:p===periods.custom?start:p===periods.today?today:p===periods.yesterday?shift(today,-1):day(g.reset-604800)
     const inside=d.from>=from
     p.gain=(p.gain??0)+d.gain+(inside?d.gap:0);p.gap+=inside?0:d.gap;p.windows+=d.windows;p.closed+=Number(!!d.closed)
     d.parts.forEach((w,i)=>p.parts[i]+=w)
