@@ -11,6 +11,7 @@ export function setup(el,getData){
   b.onclick=()=>{
    if(slot===i+1)return
    slot=i+1
+   el('photos').dispatchEvent(new CustomEvent('member',{detail:slot}))
    for(const btn of el('members').querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn===b))
    el('manualCopy').hidden=true;el('manualCopy').value=''
    message('');buttons()

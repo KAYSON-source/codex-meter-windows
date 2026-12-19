@@ -18,7 +18,7 @@ export default {async fetch(req,env,ctx){
  const path=new URL(req.url).pathname
  if(path==='/login'||path==='/logout')return login(req,env,headers)
  if((path==='/'||path==='/usage')&&req.method==='GET'){
-  const body=await authenticated(req,env)?path==='/'?collection:page.replace('<!-- intake -->',()=>intake).replace('// intake module',()=>client.replaceAll('export function','function')):loginPage
+  const body=await authenticated(req,env)?page.replace('<!-- intake -->',()=>intake+'\n'+collection).replace('// intake module',()=>client.replaceAll('export function','function')):loginPage
   return new Response(body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
  }
  if(path==='/api/photos'||path.startsWith('/api/photos/')){

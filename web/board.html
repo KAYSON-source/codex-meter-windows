@@ -119,7 +119,7 @@ th,td{padding:10px 4px}th,td:last-child{font-size:12px}td{font-size:14px}.badge{
 
 </details>
 <details><summary>使用帮助与下载</summary><div class="box">
-<p>在首页选名字，粘贴并上传原图。新截图仅归档，打包下载后交给 AI 分析。这里保留原有日志与历史读数。</p>
+<p>选名字后直接粘贴截图，确认上传即可。原图单独保存，供后续分析，不会重复计入用量。</p>
 <details><summary>工作量、额度和未归属怎么算？</summary>
 <p>只有从原始 Token 估算工作量时才应用模型权重，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
 <p>每周按账号重置时间划分。同一段增量只算一次。已采集工作量占比只比较有记录的设备，不能当作账号额度占比。</p>
@@ -413,7 +413,7 @@ function renderResets(){
 }
 function summaryText(){
  const {now,active,cutoff,names,periods}=data
- const lines=['本报告只含用量记录与历史读数，另附的原图尚未分析，请核对时间和重叠记录。请统一分析以下三人用量，给出各人周、月和账期占比，核对总量、异常增量、各设备同步与截图缺口。区分截图核对和日志估算，不虚构准确率。各周期重叠，不能相加。官方周额度快照和截图占比按原值读取，截图差值已包含在个人数值中，不能再加。加权工作量已处理模型系数，所有汇总值都不要再除以 3。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
+ const lines=['本报告只含用量记录与历史读数，新上传的原图未计入本报告，请核对时间和重叠记录。请统一分析以下三人用量，给出各人周、月和账期占比，核对总量、异常增量、各设备同步与截图缺口。区分截图核对和日志估算，不虚构准确率。各周期重叠，不能相加。官方周额度快照和截图占比按原值读取，截图差值已包含在个人数值中，不能再加。加权工作量已处理模型系数，所有汇总值都不要再除以 3。缺失不等于零，不按上传次数分摊，不把未归属分给个人。',
   '韩国时间 '+date(now)+' '+time(now).slice(-5)+'。额度单位为周额度百分点，月与账期折算另列。工作量和事件数仅辅助分析。账号最近周快照 '+(active?pct(active.used)+'（'+time(active.stamp*1000)+'，重置 '+time(active.reset*1000)+'）':'暂无'),
   cutoff?'三人共同检查至 '+time(cutoff*1000):'缺少三人完整同步，不能按日志分摊。',
   ...dailyChecks().map(x=>x.name+' '+x.checks.join('，'))]
