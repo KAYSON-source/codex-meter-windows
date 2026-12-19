@@ -46,7 +46,7 @@ export function setup(el,getData,refresh){
    try{
     if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/plain':job.then(s=>new Blob([s],{type:'text/plain'}))})])
     else await navigator.clipboard.writeText(await job)
-    message('已复制给 '+name+' 的提示词。请在 15 分钟内粘贴到这台电脑上的 Codex 并发送。')
+    message('已复制 · '+name+'。15 分钟内发给本机 Codex，仅限一次。')
    }catch{
     const text=await job
     el('manualCopy').value=text;el('manualCopy').hidden=false;el('manualCopy').select()
@@ -71,7 +71,7 @@ export function setup(el,getData,refresh){
  }
  picker.onchange=()=>{
   const m=getData().sources[slot-1]?.list?.find(x=>x.device===picker.value)
-  el('deviceTip').textContent=!slot?'请先在上方选择本人。':m?.indexed?'已同步本机会话索引。请核对设备短编号与 AI 回执一致。':m||!picker.options[1]?'请先在此设备执行新版提示词，随后刷新用量。':'请选择与 AI 回执一致的设备短编号。'
+  el('deviceTip').textContent=!slot?'请先在上方选择本人。':m?.indexed?'请核对设备编号。':m||!picker.options[1]?'请先在此设备执行新版提示词，随后刷新用量。':'请选择与 AI 回执一致的设备短编号。'
   schedule()
  }
  const titleKey=async value=>(await sha(getData().titleSalt+'|'+value.normalize('NFKC').replace(/\s+/g,'').toLowerCase())).slice(0,32)
@@ -134,6 +134,7 @@ export function setup(el,getData,refresh){
   el('readings').replaceChildren();el('shotTime').value='';el('shot').value=''
   el('review').hidden=true;el('openShot').setAttribute('aria-expanded','false');status('');buttons()
  }
+ el('shortcut').textContent=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ V':'Ctrl V'
  el('openShot').onclick=open
  el('clearShot').onclick=()=>{clear();message('')}
  el('drop').onclick=()=>el('shot').click()

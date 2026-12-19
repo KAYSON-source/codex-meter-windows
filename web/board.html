@@ -1,18 +1,71 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Codex Meter · 三人用量</title>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#163934;background:#f4f7f5;font:15px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header,main{max-width:1030px;margin:auto;padding:0 30px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{height:82px;border-bottom:1px solid #cadad4}b{font-size:19px}i{background:#174f45;color:#a5e6b9;padding:6px 9px;border-radius:9px;font:bold 17px monospace;margin-right:10px}button,label,input{font:inherit;cursor:pointer;color:inherit}button,input{background:white;border:1px solid #c8d6d2;padding:7px 13px;border-radius:8px}button:hover{background:#e3eee8}h1{margin:36px 0 20px;font-size:31px;letter-spacing:-1px}small,p,footer{color:#526c66;font-size:14px}#gate{max-width:450px;margin:12vh auto;text-align:center}#gate label{display:inline-block;background:#145848;color:white;padding:13px 24px;border-radius:10px;margin:15px 0}#gate input{position:absolute;opacity:0;width:1px}#gate label:focus-within{outline:3px solid #4c9887}section{border-top:1px solid #cedbd7;padding:24px 0;display:grid;grid-template-columns:1fr 1.25fr 1.25fr;gap:42px;align-items:center}strong{font-size:30px;letter-spacing:-1px;display:block}article{background:#103f39;color:#fff;border-radius:20px;padding:24px 30px;margin:12px 0 28px;display:flex;gap:35px;align-items:center}article small{color:#c6e3d9}article strong{font-size:44px;color:#b8f3c6}article div:last-child{flex:1}progress{width:100%;height:12px;accent-color:var(--color,#75ce94)}.badge{display:inline-block;width:12px;height:12px;background:var(--color);border-radius:50%;margin-right:9px}footer{margin-bottom:35px;border-top:1px solid #c8d6d2;padding-top:18px}#error{color:#933921}#status{font-size:13px}#refresh{margin-left:6px}#who{color:#297061}input[type=date]{max-width:165px}summary{cursor:pointer} [hidden]{display:none!important}
-@media(max-width:690px){header,main{padding:0 18px}header{height:68px}b{font-size:17px}section{gap:12px;grid-template-columns:1fr 1fr;padding:17px 0}section div:first-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between}article{padding:20px;display:block}article strong{font-size:34px}strong{font-size:25px}small,p{font-size:13px}h1{margin:22px 0 4px;font-size:26px}#status{display:none}button{padding:6px 9px}}
-#uploads{border-top:1px solid #cadad4;padding:24px 0}
-#uploads h2{font-size:21px;margin:0}
-#uploads select{background:white;color:inherit;font:inherit;padding:7px 12px;border:1px solid #cadad4;border-radius:8px}
+*{box-sizing:border-box}[hidden],p:empty{display:none!important}
+:root{--ink:#192d29;--muted:#62736f;--line:#e0e7e4;--green:#086650}
+body{background:#f5f7f6;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;margin:0}
+main,header{width:min(900px,94%);margin:auto}
+header,.line,#tools,.brand{display:flex;align-items:center;gap:10px}
+header,.line{justify-content:space-between}.line{flex-wrap:wrap}
+header{height:76px}.brand{font-size:19px;letter-spacing:-.5px}
+.brand i{font:600 16px monospace;background:#103f39;color:#b4f1ca;padding:6px 7px 8px;border-radius:9px}
+button,input,select,textarea{background:white;border:1px solid #d3ddd9;color:inherit;font:inherit;border-radius:8px;padding:8px 13px;max-width:100%}
+button,select,summary{cursor:pointer}button:hover{background:#eff5f2}button:disabled{cursor:default}
+button:focus-visible,summary:focus-visible{outline:3px solid #69baa4;outline-offset:2px}
+button{font-size:14px;font-weight:550}#tools button{background:none;border:0;padding:6px;color:#435c54}
+#tools button:hover{color:var(--green);text-decoration:underline}
+h1,h2{font-size:19px;margin:0}p,small,#status{font-size:13px;color:var(--muted)}
+p{margin:10px 0}#error,#pending{color:#a7481c}
+.box,#intake{border:1px solid var(--line);border-radius:16px;background:white}
+.box{padding:19px 24px;margin:14px 0}
+#copySummary{color:var(--green);display:flex;align-items:center;gap:6px}
+#copyResult:not(:empty){display:block;margin-top:8px;color:var(--green)}
+#account{display:grid;grid-template-columns:1fr 1fr;margin:18px 0 20px;gap:6%}
+#account strong{display:block;font-size:34px;letter-spacing:-1px;line-height:1.25;margin:3px 0 9px}
+#account span{font-size:14px;color:#425e56}
+#account small{display:block;margin-top:6px}
+.track{height:7px;background:#e9efed;overflow:hidden;border-radius:8px}
+.track div{height:100%;background:#108564;border-radius:inherit}#account>div+div .track div{background:#5796b1}
+table{border-collapse:collapse;text-align:right;width:100%;font-size:16px}
+th{background:#f5f8f7;font-size:13px;color:var(--muted);font-weight:500}
+td,th{padding:10px 14px}td{font-weight:600;border-bottom:1px solid var(--line)}
+tr>*:first-child{text-align:left}th:first-child{border-radius:7px 0 0 7px}th:last-child{border-radius:0 7px 7px 0}
+tbody tr:last-child td{font-size:14px;color:var(--muted);font-weight:500;border:none}
+td:last-child{font-weight:400;color:var(--muted);font-size:13px}td.synced{color:var(--green)}
+.badge{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--color);margin-right:9px}
+#hint{font-size:13px;color:#62736f;margin:4px 0 0}
+#moreTools{margin-bottom:40px}
+#moreTools>details+details{border-top:1px solid var(--line)}
+#moreTools>details>summary{padding:13px 6px;font-size:15px;font-weight:550;list-style:none;display:flex;align-items:center;gap:10px}
+ #moreTools>details>summary::-webkit-details-marker{display:none}
+#moreTools>details>summary::after{content:'›';font-size:21px;color:#81948c;line-height:1;margin-left:auto}
+#moreTools>details[open]>summary::after{transform:rotate(90deg)}
+#moreTools>details[open]{padding-bottom:14px}
+#moreTools>details>summary:hover{color:var(--green)}
+#moreTools .box{margin:0 0 6px}#custom{display:block;margin-top:12px}
+#custom input{max-width:46%;padding:6px;font-size:13px}
+section{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:14px;padding:16px 0;border-top:1px solid var(--line)}
+section small,section strong{display:block}section strong{font-size:22px}
+section .machine{margin-top:6px}section .machine small:first-child{color:var(--green)}
+#dailyPeople{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}#dailyPeople small{display:block}
+#requests button{margin:4px 6px 4px 0}
+#uploads{padding:8px 0}#history code{font-size:13px}
+#settings label{display:inline-block;margin:8px 10px 8px 0}#settings input{width:80px}
+#budgets>div{margin:10px 0}#budgets progress{display:block;width:100%}
+@media(max-width:690px){
+body{font-size:14px}header{height:58px}.brand{font-size:17px}#status{display:none}#tools{gap:6px}
+main,header{width:calc(100% - 24px)}.box{padding:14px;margin:10px 0}
+h1,h2{font-size:17px}button{padding:7px 10px}
+#account{gap:16px;margin:14px 0}#account strong{font-size:28px}#account small{font-size:12px}
+th,td{padding:10px 4px}th,td:last-child{font-size:12px}td{font-size:14px}.badge{width:7px;height:7px;margin-right:5px}
+#dailyPeople,section{grid-template-columns:1fr 1fr}section>div:first-child{grid-column:span 2}
+#dailyPeople{grid-template-columns:1fr}
+#history>div{grid-template-columns:1fr 1fr!important;gap:4px!important;font-size:13px}#history>div.head{display:none}#history>div>span:nth-child(even){text-align:right}#history>div>span:last-child{grid-column:span 2;text-align:left}
+}
 #history{margin:12px 0}#history>div{display:grid;grid-template-columns:1.1fr 1fr 1.45fr 1.5fr 1fr;gap:12px;padding:13px 0;border-bottom:1px solid #dce5e1;align-items:center}
 #history>div>span:last-child{text-align:right}
 #history .warn{color:#994522}#history .good{color:#12704e}
 #history .head{font-size:13px;color:#526c66}
-#history code{font-size:13px}
-#rows .identity{display:block}#rows .identity small{display:block;line-height:1.75}
-@media(max-width:690px){#history>div{grid-template-columns:1fr 1fr;gap:4px;font-size:14px}#history>div.head{display:none}#history>div>span:nth-child(even){text-align:right}#history>div>span:last-child{grid-column:span 2;text-align:left;color:#526c66}#rows .identity{display:grid;grid-template-columns:1fr auto}#rows .identity small:last-child{grid-column:span 2}#uploads p{font-size:13px}}
 #downloads{margin:20px 0 10px;background:white;border:1px solid #d5e3dc;border-radius:14px;padding:15px 18px}
 #downloads b{font-size:16px}#downloads small{display:block;font-size:13px;margin-top:4px}
 #downloads a{background:#145545;color:white;padding:10px 15px;text-decoration:none;border-radius:9px;font-weight:600;font-size:14px;text-align:center}
@@ -20,78 +73,61 @@
 #packages{display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:690px){#packages{width:100%}#packages a{flex:1;padding:10px 4px}#packages span{display:block}}
 #periods{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}#periods button{font-size:14px;padding:7px 12px}#periods [aria-pressed=true]{background:#145545;color:white}
-.panel{border:1px solid #d6e1db;background:white;border-radius:15px;padding:18px 22px;margin:16px 0 24px}
-.panel h2{margin:0;font-size:19px}.panel p{margin:8px 0}#quality{background:#e5efe9;padding:12px 16px;border-radius:10px;color:#224e42}
 #bars{display:flex;gap:6px;height:145px;margin:15px 0 4px;align-items:end}
 #bars button{display:flex;flex-direction:column;justify-content:end;align-items:center;padding:0;flex:1;min-width:0;height:100%;color:#526c66;font-size:12px;border:none;background:#f5f8f6}
 #bars button:hover,#bars button:focus{outline:2px solid #639692}
 #bars span{width:68%;display:block}#bars small{font-size:12px;background:white;width:100%;padding-top:6px}
-#budgets>div{margin:12px 0}#budgets progress{display:block;margin-top:3px}
-#settings label{display:inline-block;margin:8px 10px 8px 0}#settings input{width:78px}#settings summary{color:#16644d}#settings button{margin:6px}
-#rows small{display:block}#rows section{gap:14px;grid-template-columns:1.35fr 1fr 1fr}
-@media(max-width:690px){#rows section{grid-template-columns:1fr 1fr}#rows section .identity{display:block}#bars{gap:3px}.panel{padding:15px}#periods button{padding:7px 8px}#rows strong{font-size:23px}}
-.machine+.machine{margin-top:12px;border-top:1px dashed #bfd2cc;padding-top:10px}
-#rows .machine small:first-child{color:#15594a;font-weight:600}
-#requests button{margin:4px 6px 4px 0}
-#dailyPeople{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-#dailyPeople>div{border-left:3px solid #97b7aa;padding-left:12px}
-#dailyPeople small{display:block}
-#dailyPeople .pending{color:#94571e}
-@media(max-width:690px){#dailyPeople{grid-template-columns:1fr}#dailyPeople>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}}
-#monthly table{width:100%;border-collapse:collapse;margin:10px 0;font-variant-numeric:tabular-nums}
-#monthly th,#monthly td{padding:8px 0;border-bottom:1px solid #e5eee9;text-align:right}
-#monthly th{font-weight:500;color:#526c66;font-size:14px}
-#monthly tr>*:first-child{text-align:left}
-#monthly td:nth-child(2){font-weight:650;color:#12634b}
-#monthTotal{color:#12634b;font-size:21px}
-@media(max-width:500px){#monthly th{font-size:12px}#monthly td{font-size:14px}}
 </style>
-<header><b><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button> <button id="exit">退出</button></div></header>
-<main>
-<p id="error" role="alert"></p>
+<header><b class="brand"><i>&gt;_</i>Codex Meter</b><div id="tools" hidden><span id="status"></span><button id="refresh">刷新</button><button id="exit">退出</button></div></header>
+<main><p id="error" role="alert"></p>
 <div id="board" hidden>
-<div class="line"><h1>三人用量</h1><label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label></div>
 <!-- intake -->
-<article id="account"></article>
-<div class="panel" id="monthly">
-<div class="line"><h2>本月额度占比</h2><div>账号合计约 <b id="monthTotal">—</b></div></div>
-<table aria-label="本月额度分摊"><thead><tr><th>成员</th><th>占整月额度</th><th>占已分摊用量</th></tr></thead><tbody id="monthRows"></tbody></table>
-<small id="monthBasis"></small>
+<div class="box">
+<div class="line"><h1>三人用量</h1><button id="copySummary" title="复制三人总报告给 AI"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="7" y="7" width="10" height="11" rx="2"/><path d="M4 13H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1"/></svg>复制总报告</button></div>
+<small id="copyResult" role="status"></small><textarea hidden readonly id="summaryFallback" rows="6" style="width:100%" aria-label="手动复制用量汇总"></textarea>
+<div id="account">
+<div><span>本周已用</span><strong id="weekTotal">—</strong><div class="track"><div id="weekBar"></div></div><small id="resetTime"></small></div>
+<div><span>本月已用 · 估算</span><strong id="monthTotal">—</strong><div class="track"><div id="monthBar"></div></div><small id="monthDate"></small></div>
 </div>
-<div class="panel"><div class="line"><h2>每日核对</h2><button id="copySummary">复制三人总报告给 AI</button></div>
-<p id="dailyStatus"></p><div id="dailyPeople"></div>
-<p>每天用完后，在当天使用过的每台电脑上同步一次并粘贴截图。所有人完成后，由一人复制总报告。按使用时间去重，上传次数不影响用量。次日可选「昨日」查看。跨天缺口不分给个人。</p>
-<small id="copyResult" role="status"></small><textarea hidden readonly id="summaryFallback" rows="6" style="width:100%" aria-label="手动复制用量汇总"></textarea></div>
+<table aria-label="成员周月额度占比"><thead><tr><th>成员</th><th>本周</th><th>本月</th><th>今日同步</th></tr></thead><tbody id="monthRows"></tbody></table>
+<p id="hint"></p>
+</div>
+<div id="moreTools">
+<details id="usage"><summary>用量明细</summary><div class="box">
 <div id="periods"><button value="today">今日</button><button value="yesterday">昨日</button><button value="week">本周</button><button value="month">本月</button><button value="billing">账期</button><button value="custom">自定义</button></div>
-<p>同一人可在两台电脑上选择同一个名字。两台设备的工作量去重后合并，共用一份预算。</p><p id="range"></p><p id="quality"></p><div class="panel"><div class="line"><h2>官方用量核对</h2><small id="coverage"></small></div>
-<p>账号周快照和 Top chats 周占比均按原值读取。截图只比较同一周内的增量，不再除以 3。</p>
-<p id="calibration"></p><details><summary>如何导入 Top chats？</summary>
-<p>在页首选择本人，粘贴本机截图并核对设备。新版按会话摘要匹配，逐设备计算差值，跨设备重叠只算一次。无法确认设备的旧网页记录独立比较，同一成员取较大值。</p>
-<p>仅比较所选范围和同一周窗口内的累计差值。重名、跨成员冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据由成员导入，未经官方接口验证。</p></details></div>
-<div id="rows"></div>
-<p id="note"></p>
-<div class="panel"><div class="line"><h2>每日工作量</h2><small>最近 14 天 · 套餐加权</small></div>
-<div id="bars"></div><p id="legend" aria-live="polite"></p></div>
-<div class="panel"><div class="line"><h2>账期预算</h2><small id="cycle"></small></div>
+<label id="custom" hidden>起点　<input id="start" type="date" min="2026-12-17" value="2026-12-17"> 至 <input id="end" type="date" min="2026-12-17"></label>
+<div id="rows"></div><p id="note"></p>
+<details><summary>数据质量与截图核对</summary><p id="range"></p><p id="quality"></p><small id="coverage"></small><p id="calibration"></p><p id="monthBasis"></p><p id="changes"></p></details>
+</div><div class="box"><div class="line"><h2>每日工作量</h2><small>近 14 天</small></div><div id="bars"></div><p id="legend" aria-live="polite"></p></div></details>
+<details id="records"><summary>设备与上传记录 <small id="pending"></small></summary><div class="box"><p id="dailyStatus"></p><div id="dailyPeople"></div>
+<div id="uploads"><div class="line"><h2>上传记录</h2><select id="filter" aria-label="按成员筛选"><option value="0">全部成员</option></select></div>
+<p>最近 60 条 · 韩国时间 · 工作量是上传时该成员的合并周累计值，不逐条相加。无变化时只检查连接。</p>
+<div id="requests"></div><div id="history"></div><button id="more" hidden>展开更多</button></div>
+</div></details>
+<details><summary>账期与预算</summary><div class="box"><small id="cycle"></small>
 <div id="budgets"></div>
 <details id="settings"><summary>设置账期和预算</summary>
 <p>三人共用设置。合计应为 100%，全部留空可关闭提醒。短月按月底开始。</p>
 <label>每月起始日 <input type="number" min="1" max="31" id="anchor"></label><div id="limits"></div>
 <button id="save">保存设置</button><span id="feedback" role="status"></span></details></div>
 
-<div id="uploads"><div class="line"><h2>上传记录</h2><select id="filter" aria-label="按成员筛选"><option value="0">全部成员</option></select></div>
-<p>最近 60 条 · 韩国时间 · 工作量是上传时该成员的合并周累计值，不逐条相加。无变化时只检查连接。</p>
-<div id="requests"></div><div id="history"></div><button id="more" hidden>展开更多</button></div>
-<footer><details><summary>旧版桌面软件下载（可选）</summary><div id="downloads" hidden><div class="line">
-<div><b>下载小组版　<small id="version" style="display:inline"></small></b><small>更新前请退出旧版。首次使用时，选择自己的名字即可同步。</small></div>
-<div id="packages"><a href="/download/mac">↓ macOS　<span id="mac"></span></a><a href="/download/windows">↓ Windows　<span id="windows"></span></a></div>
-</div></div>
-</details><p id="changes"></p>
+</details>
+<details><summary>使用帮助与下载</summary><div class="box">
+<p>选名字，复制提示词到本机 Codex。每台用过的电脑各同步一次，再粘贴 Top chats 截图。全部完成后，一人复制总报告给 AI。</p>
+<p>同一人最多两台电脑。截图原图留在浏览器，匹配时上传标题摘要和读数。复制的提示词含 15 分钟有效的单次授权，只发给可信的本机 AI。</p>
+<details><summary>如何导入 Top chats？</summary>
+<p>在页首选择本人，粘贴本机截图并核对设备。新版按会话摘要匹配，逐设备计算差值，跨设备重叠只算一次。无法确认设备的旧网页记录独立比较，同一成员取较大值。</p>
+<p>仅比较所选范围和同一周窗口内的累计差值。重名、跨成员冲突、数值回退不参与核对。差值优先替代原估算，剩余额度再按原估算比例分配。数据由成员导入，未经官方接口验证。</p></details>
 <details><summary>工作量、额度和未归属怎么算？</summary>
 <p>只有从原始 Token 估算工作量时才应用模型权重，积分等价只作对照。Plus 和 Pro 的 GPT-6.3 Astra 套餐权重按 <a href="https://help.openai.com/en/articles/20001275-agentic-tools-in-chatgpt" rel="noreferrer">6.2 Astra 同档约 1/3</a> 估算。6.3 Astra Fast 在两种口径下均按各自标准档的 2 倍。账号快照保持原值。</p><p>工作量按模型的普通输入、缓存输入和输出分别加权，推理只计一次。速度缺失按标准档，未知模型不计入工作量。工作量单位参考 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" rel="noreferrer">OpenAI 积分表</a>，不代表实际扣费。</p>
 <p>每周按账号重置时间划分。同一段增量只算一次。已采集工作量占比只比较有记录的设备，不能当作账号额度占比。</p>
-<p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p></details>
-<p>韩国时间 · 12 月 17 日起采集。今日、昨日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。提示词每次执行同步一次，页面每分钟刷新。</p></footer></div></main>
+<p>未归属包括接入不足、跨时段跳变、未知模型和无法解释的余量。网页与手机消耗无法精确分离，并发时仍可能误分。月占比按当月观测的周额度百分点合计 × 7 ÷ 当月天数估算。切换起点只筛选观察范围，顶部仍显示账号最近快照。仅供参考。</p><p>韩国时间 · 12 月 17 日起采集。今日、昨日和自定义显示累计周额度百分点，本月及账期按累计百分点 × 7 ÷ 周期天数折算。预算仅供参考，达到 80% 提醒，达到 100% 标红。网页版和手机消耗无法单独识别。</p><p>每 5 分钟聚合，最多合并 30 分钟。同一重置周期内满 4 个可比时段后按截至当时最近 32 个时段的第 75 百分位校准。日结束 24 小时后锁定已分摊结果。解释率为已分摊占观察量的比例，不能代表准确率。速度缺失按标准档估算，未知模型不参与分摊。提示词每次执行同步一次，页面每分钟刷新。</p></details>
+<details><summary>旧版桌面软件下载（可选）</summary><div id="downloads" hidden><div class="line">
+<div><b>下载小组版　<small id="version" style="display:inline"></small></b><small>更新前请退出旧版。首次使用时，选择自己的名字即可同步。</small></div>
+<div id="packages"><a href="/download/mac">↓ macOS　<span id="mac"></span></a><a href="/download/windows">↓ Windows　<span id="windows"></span></a></div>
+</div></div>
+</details></div></details>
+</div></div></main>
 <script type="module">
 const el=id=>document.getElementById(id),date=t=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(5,16).replace('T',' ')
 const pct=x=>x==null?'—':Number(x.toFixed(2))+'%'
@@ -292,16 +328,38 @@ function monthlyView(){
  const rows=[...names,'未归属'].map((name,i)=>[name,ratio(i===3?p.left:p.parts[i]),i===3?'不参与':format(p.share[i])])
  return {total:ratio(p.gain),basis,rows}
 }
-function renderMonth(){
+function renderOverview(){
+ const {active,periods,now,sources}=data
  const {total,basis,rows}=monthlyView()
+ const week=periods.week
  el('monthTotal').textContent=total
  el('monthBasis').textContent=basis
+ el('weekTotal').textContent=pct(active?.used)
+ el('weekBar').style.width=(active?.used||0)+'%'
+ el('monthBar').style.width=Math.min(100,periods.month.gain*periods.month.factor)+'%'
+ el('resetTime').title=active?'用量快照 '+time(active.stamp*1000)+'（韩国时间）':''
+ el('resetTime').textContent=active?time(active.reset*1000)+' 重置':'等待同步'
+ el('monthDate').textContent=date(now).slice(0,7)==='2026-12'?'12 月 17 日起统计':Number(date(now).slice(5,7))+' 月 1 日起统计'
  const body=el('monthRows')
  body.replaceChildren()
- for(const values of rows){
-  const row=body.insertRow()
-  for(const value of values)row.insertCell().textContent=value
- }
+ rows.forEach(([name,month,share],i)=>{
+  const tr=body.insertRow(),person=tr.insertCell()
+  const dot=document.createElement('span')
+  dot.className='badge';dot.style.setProperty('--color',colors[i]||'#a5afad')
+  person.append(dot,name)
+  tr.insertCell().textContent=format(i===3?week.left:week.parts[i])
+  const mc=tr.insertCell()
+  mc.textContent=month
+  if(i<3)mc.title='占本月已分摊用量 '+share
+  const state=tr.insertCell()
+  if(i===3){state.textContent='';return}
+  const devices=sources[i]?.list||[]
+  const n=devices.filter(m=>!m.partial&&!m.pending&&m.seen&&date(m.seen)===date(now)).length
+  state.textContent=!devices.length?'未接入':!n?'待同步':n===devices.length?'已同步':n+'/'+devices.length+' 台'
+  if(n)state.className='synced'
+ })
+ el('hint').textContent=(week.parts.some(v=>v==null)||periods.month.parts.some(v=>v==null)?'— 暂无足够数据分摊。':'')+(week.held?'截图差值待核对。':'')
+ el('pending').textContent=data.requests?.length?'有设备待核对':''
 }
 function summaryText(){
  const {now,active,cutoff,names,periods}=data
@@ -335,22 +393,21 @@ el('copySummary').onclick=async()=>{
  try{
   if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/plain':fresh.then(s=>new Blob([s],{type:'text/plain'}))})])
   else await navigator.clipboard.writeText(await fresh)
-  el('copyResult').textContent='已复制三人总报告与每日明细，可粘贴给 AI 分析。不含对话标题、设备编号或授权码。'}
+  el('copyResult').textContent='已复制三人总报告，可粘贴给 AI。'}
  catch{
   try{text=await fresh}catch{el('copyResult').textContent='看板刷新失败，请稍后再复制。';return}
   fallback.value=text;fallback.hidden=false;fallback.select();el('copyResult').textContent='请手动复制已选中的汇总。'}
 }
 function render(){
- renderMonth()
+ renderOverview()
  renderDaily()
  updateDevices??=setup(el,()=>data,refresh);updateDevices()
  const {active,now,status,cutoff}=data
  el('end').max=date(now);el('start').max=el('end').value||date(now);el('end').min=el('start').value
  el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')
- el('account').innerHTML='<div>账号本周已用<strong>'+pct(active?.used)+'</strong></div><div>'+(active?'<small>剩余 '+pct(100-active.used)+'　·　'+time(active.reset*1000)+' 重置</small><progress max="100" value="'+active.used+'"></progress><br><small>最近快照 '+time(active.stamp*1000)+'，含网页与其他设备</small>':'请先复制 AI 提示词同步')+'</div>'
  draw()
  renderHistory()
- el('status').textContent=time(now)+' 更新'
+ el('status').textContent=active?'用量快照 '+time(active.stamp*1000):time(now).slice(-5)+' 更新'
  el('board').hidden=el('tools').hidden=false
 }
 async function downloads(){
