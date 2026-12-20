@@ -30,3 +30,5 @@
 每次受托分析后同步更新本周和账期，再读取首页核对。原图上传本身不改用量。按成员、设备、会话和重置周期核对重叠，重复截图只取一次，同一会话累计值只取最新可比值。只计可归属的部分，未知用 null。保留已核实的历史周期，跨期不明的部分不要直接累加。周和账期覆盖相同日期时各自独立计算。首页和报告直接显示累计周额度，仅预算提醒按实时预算折算。
 
 管理员用 POST /api/photo-review 写入完整快照。cycle、reset、weekFrom、expected 分别取 /api/report 的 billing.from、active.reset、weekFrom、photoReview.revision（首次为 0）。week 和 billing 各按成员顺序提供三个累计数，单位为周额度百分点的百分之一。sources 按相同顺序列出本次汇总引用的原图 ID 数组。请求签名见 auth.js 的 verifyReview，密钥只在管理端使用。重复提交不增加版本，冲突先重读。报告中的 photoReview 保留最近一次分析依据，periods.week.reviewed 和 periods.billing.reviewed 表示实际采用情况。切勿再叠加日志估算或旧截图差值。
+
+如 photoReview.split 存在，表示用户已确认对重置前的指定余额按已识别用量比例估算。之后写入 billing 时只提交截图依据（photoReview.billing 加上新核实的独立用量），不可使用包含估算的 periods.billing.parts 作为起点。历史估算保持固定，新一轮不自动分摊。

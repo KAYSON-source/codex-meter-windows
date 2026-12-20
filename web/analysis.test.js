@@ -13,7 +13,7 @@ function fixture(){
  analysisTables(sql)
  const input={cycle:'2026-01-17',reset:800000,weekFrom:195200,week:[1800,null,100],billing:[2400,null,100],sources:[['a','b'],[],['c']],expected:0}
  const report={billing:{from:input.cycle},active:{reset:input.reset},weekFrom:input.weekFrom,periods:{week:{gain:30,parts:[5,null,null]},billing:{gain:45}},out:[{},{},{}],unassigned:{}}
- return {sql,input,report}
+ return {sql,input,report,db}
 }
 test('replay, even in different photo order, is a no-op; corrections replace totals',()=>{
  const {sql,input,report}=fixture()
@@ -53,4 +53,31 @@ test('review signature is scoped to body and expires',async()=>{
  assert.equal(await verifyReview({headers},env,'[]'),false)
  headers.set('X-Review-Time','1000000000000')
  assert.equal(await verifyReview({headers},env,'{}'),false)
+})
+test('historical split is rounded once and does not distribute a later week',()=>{
+ const {sql,input,report,db}=fixture()
+ sql.exec("INSERT INTO photos VALUES('g',2)")
+ input.sources[1]=['g']
+ input.billing=[1123,801,234]
+ report.pendingFull=true
+ assert.equal(saveReview(sql,report,input,1).revision,1)
+ const req={action:'split-previous',expected:1,cycle:input.cycle,gap:2342}
+ assert.equal(saveReview(sql,report,{...req,gap:2343},2),null)
+ assert.equal(saveReview(sql,report,req,2).revision,2)
+ assert.equal(saveReview(sql,report,req,3).duplicate,true)
+ const frozen=latestReview(sql,input.cycle)
+ applyReview(report,frozen)
+ const b=report.periods.billing
+ assert.equal(b.left,0)
+ assert.deepEqual(b.official,[11.23,8.01,2.34])
+ assert.equal(frozen.split.extra.reduce((a,b)=>a+b),2342)
+ report.pendingFull=false
+ b.gain+=10
+ applyReview(report,frozen)
+ assert.equal(b.left,10)
+ assert.equal(saveReview(sql,report,{...input,expected:2,billing:[1223,801,234]},4).revision,3)
+ applyReview(report,latestReview(sql,input.cycle))
+ assert.equal(b.left,9)
+ assert.equal(report.periods.week.proportional,undefined)
+ db.close()
 })
