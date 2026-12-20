@@ -122,7 +122,7 @@ th,td{padding:10px 4px}th,td:last-child{font-size:12px}td{font-size:14px}.badge{
 <div class="line"><small>用量分布 · 周额度</small><div id="chartMode" role="group" aria-label="图表周期"><button value="week">本周</button><button value="billing">账期累计</button></div></div>
 <div id="plot"><div id="ring"><div><small>合计</small><strong id="ringTotal"></strong></div></div><div id="split" aria-live="polite"></div></div>
 </div>
-<table id="quotaTable" aria-label="成员本周用量与账期累计周额度"><thead><tr><th>成员</th><th>本周</th><th id="billingHeading">账期累计</th><th>今日同步</th></tr></thead><tbody id="monthRows"></tbody></table>
+<table id="quotaTable" aria-label="成员本周用量与账期累计周额度"><thead><tr><th>成员</th><th>本周</th><th>账期累计</th><th>今日同步</th></tr></thead><tbody id="monthRows"></tbody></table>
 <p id="hint"></p>
 </div>
 <div id="moreTools">
@@ -237,7 +237,7 @@ function draw(){
  el('calibration').textContent=(p.held?'差值超过已观测额度，暂不计入。':comparisons?'可对比 '+comparisons+' 项 · 已匹配 '+amount(matched)+' · 剩余估算 '+amount(p.estimated.reduce((a,b)=>a+b,0)):'首次导入只建立基准。再次导入同一会话后，核对新增额度。')
  if(p.reviewed){
   el('coverage').textContent='截图估算覆盖 '+format(p.rate)
-  el('calibration').textContent=p.proportional?'仅按截图计算覆盖率，重置前的比例分摊不算作已核实用量。':'按可见会话累计值估算，截图日期可能跨周期。未叠加历史差值和日志。'
+  el('calibration').textContent='按可见会话累计值估算，截图日期可能跨周期。未叠加历史差值和日志。'
  }
  el('rows').replaceChildren()
  function put(parent,tag,text){
@@ -269,8 +269,7 @@ function draw(){
   if(i<3){
    const o=counts[i]
    if(p.reviewed){
-    if(p.proportional)put(stat,'small','截图 '+format(p.official[i])+' + 估算 '+format(p.proportional[i]))
-    else put(stat,'small',p.parts[i]==null?'待确认':'截图估算 · '+data.photoReview.sources[i].length+' 张')
+    put(stat,'small',p.parts[i]==null?'待确认':'截图估算 · '+data.photoReview.sources[i].length+' 张')
    }else if(o.matched){
     put(info,'small','核对 '+stamp(o.latest*1000)+' · '+o.matched+' 项'+(o.conflicts?' · 冲突 '+o.conflicts+' 项':''))
     if(o.conflicts)put(info,'small','冲突项已排除')
@@ -388,7 +387,6 @@ function renderChart(){
  const p=data.periods[chartPeriod]
  for(const btn of el('chartMode').children)btn.setAttribute('aria-pressed',String(btn.value===chartPeriod))
  el('ringTotal').textContent=format(p.gain)
- el('ring').querySelector('small').textContent=p.proportional?'含估算':'合计'
  const split=el('split'),stops=[]
  split.replaceChildren()
  let offset=0
@@ -424,7 +422,6 @@ function renderOverview(){
  el('resetTime').title=active?'用量快照 '+time(active.stamp*1000)+'（韩国时间）':''
  el('resetTime').textContent=data.pendingFull?'已恢复至 100%，等待新快照':active?time(active.reset*1000)+' 重置':'等待同步'
  el('monthDate').textContent=data.billing.from.slice(5)+'–'+data.billing.to.slice(5)+' · 每格100%'
- el('billingHeading').textContent=periods.billing.proportional?'累计·估算':'账期累计'
  const body=el('monthRows')
  body.replaceChildren()
  rows.forEach(([name,month,share],i)=>{
@@ -435,9 +432,7 @@ function renderOverview(){
   tr.insertCell().textContent=week.reviewed&&i<3&&week.parts[i]==null?'待确认':format(i===3?week.left:week.parts[i])
   const mc=tr.insertCell()
   mc.textContent=periods.billing.reviewed&&i<3&&month==='—'?'待确认':month
-  if(i<3&&periods.billing.proportional){
-   mc.title='截图 '+format(periods.billing.official[i])+' + 比例估算 '+format(periods.billing.proportional[i])
-  }else if(i<3)mc.title='占账期已分摊用量 '+share
+  if(i<3)mc.title='占账期已分摊用量 '+share
   const state=tr.insertCell()
   if(i===3){state.textContent='';return}
   const devices=sources[i]?.list||[]
@@ -449,9 +444,6 @@ function renderOverview(){
  if(data.photoReview){
   const reviewed=[week.reviewed?'本周':'',periods.billing.reviewed?'账期':''].filter(Boolean).join('、')
   el('hint').textContent=reviewed?reviewed+'按截图估算 · '+time(data.photoReview.at)+' 更新 · 截图可能跨周期，缺失用量保留在未归属。':'截图估算待重新核对，暂显示原有统计。'
- }
- if(periods.billing.proportional){
-  el('hint').textContent='账期累计含估算 · 重置前未归属的 '+units(data.photoReview.split.gap/100)+' 个百分点已按三人截图用量比例分摊。明细可查看拆分。'
  }
  el('pending').textContent=data.requests?.length?'有设备待核对':''
 }
@@ -516,10 +508,6 @@ function summaryText(){
   if(!p)continue
   lines.push(label+' · 已观测 '+units(p.gain)+'，未归属 '+units(p.left)+'，跨界未计 '+units(p.gap)+'，可比时段 '+p.windows+'，'+p.quality)
   if(p.held)lines.push('截图差值超出已观测量，暂缓计入 '+units(p.held))
-  if(p.proportional){
-   names.forEach((name,i)=>lines.push(name+' 合计 '+format(p.parts[i])+'（截图 '+format(p.official[i])+' + 重置前按比例估算 '+format(p.proportional[i])+'）。估算已含在合计内，禁止重复计入。'))
-   continue
-  }
   if(p.reviewed){
    names.forEach((name,i)=>lines.push(name+' 截图估算 '+(p.parts[i]==null?'待确认':format(key==='billing'?p.parts[i]:p.parts[i]*p.factor))+'，已分析 '+data.photoReview.sources[i].length+' 张'))
    continue
