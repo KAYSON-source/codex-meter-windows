@@ -80,7 +80,7 @@ function allocate(group,complete,cutoff,now,sql){
 export function ledger(input,now,start='2026-12-17',config={shares:null,start:17},sql=null,end='2099-12-31',decisions=[]){
  const today=day(now/1000),month=today.slice(0,8)+'01',billing=cycle(today,config.start)
  const latest=input.filter(Boolean).sort((a,b)=>b.stamp-a.stamp)[0]
- const active=latest?.reset>now/1000?latest:null
+ let active=latest?.reset>now/1000?latest:null
  const devices=input.map(d=>d&&d.plan===latest.plan?d:null)
  const count=devices.filter(Boolean).length
  const complete=count===3&&devices.every(d=>!d.partial)&&new Set(devices.map(d=>d.version)).size===1
@@ -109,7 +109,12 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
   }
  }
  const {segments,events:resets,stats:windows}=resolveWindows(groups,billing,decisions)
- const weekFrom=active?Math.max(active.reset-604800,...resets.filter(e=>e.amount>0&&e.type!=='stale'&&sameWindow(e.reset,active.reset)).map(e=>e.at)):0
+ const pendingFull=!!active&&resets.some(e=>e.type==='full'&&e.pending&&sameWindow(active.reset,e.reset))
+ if(pendingFull){
+  active=null
+  for(const g of segments)g.week=false
+ }
+ const weekFrom=active?Math.max(active.reset-604800,...resets.filter(e=>e.amount>0&&e.type!=='stale'&&sameWindow(e.reset,active.reset)).map(e=>e.matchedAt??e.at)):0
  devices.forEach((d,i)=>d?.bins.forEach(b=>{
   const date=day(b.t)
   if(!trend.has(date))trend.set(date,trio())
@@ -147,6 +152,6 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  const out=devices.map((d,i)=>({w:w.parts[i],m:m.parts[i]==null?null:m.parts[i]*m.factor,week:d?w.work[i]:null,month:d?m.work[i]:null,weekCredits:d?w.credits[i]:null,monthCredits:d?m.credits[i]:null,partial:d?.partial,at:d?.at}))
  const status=count+' / 3 人有数据 · '+(!complete?'个人工作量独立统计，等待三人完整同版数据':!w.windows?'等待更多可核对时段':'已核对 '+w.windows+' 个时段')
  const series=Array.from({length:14},(_,i)=>shift(today,i-13)).map(date=>({date,values:trend.get(date)??null}))
- return {resets,windows,weekFrom,periods,daily,billing,series,rule:rules.at(-1).version,out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
+ return {resets,windows,weekFrom,pendingFull,periods,daily,billing,series,rule:rules.at(-1).version,out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
  unassigned:{w:w.left,m:m.left==null?null:m.left*m.factor},accountWeek:w.gain,accountMonth:m.gain==null?null:m.gain*m.factor,cutoff}
 }

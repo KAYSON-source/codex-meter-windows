@@ -134,7 +134,13 @@ export default {async fetch(req,env,ctx){
  if(path==='/api/reset'&&req.method==='POST'){
   if(!await authenticated(req,env)||req.headers.get('Origin')!==origin)return reply({},403)
   if(!(Number(req.headers.get('Content-Length')||Infinity)<=512))return reply({},413)
-  const {id,amount,expected}=await req.json().catch(()=>null)||{}
+  const body=await req.json().catch(()=>null)||{}
+  if(body.type==='full-morning'){
+   if(!/^20\d\d-\d\d-\d\d$/.test(body.date))return reply({},400)
+   const result=await log().confirmMorning(body.date,body.stamp,body.reset,body.used)
+   return result?reply(result):reply({},409)
+  }
+  const {id,amount,expected}=body
   if(typeof id!=='string'||!id||id.length>120||amount!==null&&(!Number.isFinite(amount)||amount<0||amount>100||Number(amount.toFixed(2))!==amount))return reply({},400)
   const ok=await log().decideReset(id,amount,expected)
   return reply({ok},ok?200:409)

@@ -215,12 +215,30 @@ export class UploadLog extends DurableObject {
    return saveReview(this.sql,totals,input,now)
   })
  }
+ async confirmMorning(date,stamp,reset,used){
+  const {devices,config}=await this.report()
+  return this.ctx.storage.transactionSync(()=>{
+   const now=Date.now(),id=['full',date,stamp,reset].join('/')
+   const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
+   if(decisions.some(d=>d.id===id))return {duplicate:true}
+   const totals=ledger(devices,now,'2026-12-17',config,null,'2099-12-31',decisions)
+   const a=totals.active
+   const noon=Date.parse(date+'T12:00:00+09:00')/1000
+   if(!a||stamp!==a.stamp||reset!==a.reset||used!==a.used||!(used>0&&used<=100)||
+    !(stamp<noon&&reset>noon&&noon-43200<=now/1000&&now/1000<reset)||
+    decisions.some(d=>d.id.startsWith('full/'+date+'/')))return null
+   this.sql.exec('INSERT INTO reset_decisions VALUES(?,?,?)',id,Math.floor(now/1000),used)
+   this.sql.exec('DELETE FROM settled WHERE substr(k,-10)>=?',date)
+   revise(this.sql,date+' 上午确认全额恢复，保留重置前累计')
+   return {duplicate:false}
+  })
+ }
  async decideReset(id,amount,expected){
   const {devices,config}=await this.report()
   return this.ctx.storage.transactionSync(()=>{
    const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
    const current=ledger(devices,Date.now(),'2026-12-17',config,null,'2099-12-31',decisions).resets.find(x=>x.id===id)
-   if(!current||current.amount!==expected)return false
+   if(!current||current.amount!==expected||(current.type==='full'&&amount!==null))return false
    if(amount===null)this.sql.exec('DELETE FROM reset_decisions WHERE id=?',id)
    else{
     if(current.type==='stale'||amount>current.before)return false

@@ -18,6 +18,12 @@ export function windowStats(groups){
 export function resolveWindows(groups,billing,decisions=[]){
  const events=[],segments=[],stats=windowStats(groups)
  const claimed=new Set()
+ // Manual confirmations have a known date and last pre-reset sample, not an exact reset time.
+ const manual=decisions.filter(d=>d.id.startsWith('full/')).map(d=>{
+  const [,date,stamp,reset]=d.id.split('/')
+  return {...d,date,stamp:Number(stamp),reset:Number(reset),type:'full',before:d.amount,after:0,pending:true}
+ })
+ for(const m of manual){claimed.add(m.id);events.push(m)}
  let previous=null
  // An incompatible deadline embedded in a stronger timeline is not a second allowance.
  const trusted=[]
@@ -45,7 +51,20 @@ export function resolveWindows(groups,billing,decisions=[]){
   for(const b of rows){
    const before=last??peak
    const drop=b.hi<before
-   if(changed||drop){
+   // Consume each confirmation once, including a changed deadline. A delayed
+   // pre-reset upload at the old peak must stay in the previous segment.
+   const full=manual.find(m=>m.pending&&b.first>m.stamp&&b.first<m.reset-tolerance&&day(b.first)>=m.date&&
+    (sameWindow(g.reset,m.reset)||changed&&previous&&sameWindow(previous.reset,m.reset))&&
+    (changed||b.hi<m.before||b.first>=m.at))
+   if(full){
+    full.pending=false
+    full.matchedAt=b.first
+    full.reset=g.reset
+    full.amount=full.before=Math.max(full.before,before)
+    segment.week=false
+    begin(0,b.first,full.id)
+    peak=0
+   }else if(changed||drop){
     const at=b.first
     const key=[g.reset,b.t,before,b.lo].join('/')
     // A late upload can shift the canonical deadline by a few seconds.
@@ -74,7 +93,7 @@ export function resolveWindows(groups,billing,decisions=[]){
  }
  for(const d of decisions)if(!claimed.has(d.id))events.push({...d,type:'stale'})
  events.sort((a,b)=>a.at-b.at)
- const inCycle=x=>day(x.at)>=billing.from&&day(x.at)<=billing.to
+ const inCycle=x=>(x.date||day(x.at))>=billing.from&&(x.date||day(x.at))<=billing.to
  const extra=events.filter(e=>inCycle(e)&&e.type!=='stale'&&e.amount>0).reduce((n,e)=>n+e.amount,0)
  Object.assign(billing,{base:400,extra,capacity:400+extra})
  return {segments,events,stats}

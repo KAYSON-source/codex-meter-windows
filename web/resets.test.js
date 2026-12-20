@@ -81,3 +81,23 @@ test('the 17th starts a new budget and excludes any earlier refill',()=>{
  assert.equal(x.periods.billing.gain,0)
  assert.equal(x.periods.billing.gap,20)
 })
+test('confirmed full refill retains prior spending while waiting for a new reading',()=>{
+ const m={id:'full/2026-12-18/'+(t+28800)+'/'+r,at:t+72000,amount:99}
+ const old=make([[0,0],[28800,99]])
+ const waiting=run([old],[m])
+ assert.equal(waiting.pendingFull,true)
+ assert.equal(waiting.active,null)
+ assert.equal(waiting.periods.week.gain,null)
+ assert.equal(waiting.periods.billing.gain,99)
+ assert.equal(waiting.billing.extra,99)
+ for(const deadline of [r,r+48000]){
+  const fresh=make([[0,0],[28800,99],[48000,12,deadline],[49000,15,deadline]])
+  const result=run([fresh,structuredClone(fresh)],[m])
+  assert.equal(result.resets.length,1)
+  assert.equal(result.resets[0].pending,false)
+  assert.equal(result.billing.extra,99)
+  assert.equal(result.periods.billing.gain,114)
+  assert.equal(result.periods.week.gain,15)
+  assert.equal(result.weekFrom,t+48000)
+ }
+})

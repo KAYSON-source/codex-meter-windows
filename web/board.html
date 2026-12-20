@@ -416,11 +416,11 @@ function renderOverview(){
  const week=periods.week
  el('monthTotal').textContent=total
  el('monthBasis').textContent=basis
- el('weekTotal').textContent=pct(active?.used)
+ el('weekTotal').textContent=data.pendingFull?'待同步':pct(active?.used)
  el('weekBar').style.width=(active?.used||0)+'%'
  renderCycleBar(periods.billing.gain)
  el('resetTime').title=active?'用量快照 '+time(active.stamp*1000)+'（韩国时间）':''
- el('resetTime').textContent=active?time(active.reset*1000)+' 重置':'等待同步'
+ el('resetTime').textContent=data.pendingFull?'已恢复至 100%，等待新快照':active?time(active.reset*1000)+' 重置':'等待同步'
  el('monthDate').textContent=data.billing.from.slice(5)+'–'+data.billing.to.slice(5)+' · 每格100%'
  const body=el('monthRows')
  body.replaceChildren()
@@ -436,7 +436,7 @@ function renderOverview(){
   const state=tr.insertCell()
   if(i===3){state.textContent='';return}
   const devices=sources[i]?.list||[]
-  const n=devices.filter(m=>!m.partial&&!m.pending&&m.seen&&date(m.seen)===date(now)).length
+  const n=devices.filter(m=>!data.pendingFull&&!m.partial&&!m.pending&&m.seen&&date(m.seen)===date(now)).length
   state.textContent=!devices.length?'未接入':!n?'待同步':n===devices.length?'已同步':n+'/'+devices.length+' 台'
   if(n)state.className='synced'
  })
@@ -449,6 +449,7 @@ function renderOverview(){
 }
 function resetLabel(e){
  const t=time(e.at*1000)
+ if(e.type==='full')return e.date+' 上午 · 已确认额外重置至 100% 可用 · 恢复 '+units(e.amount)+' 个百分点'+(e.pending?' · 等待重置后快照':' · 已匹配 '+time(e.matchedAt*1000)+' 的快照')
  if(e.type==='normal')return t+' 正常周重置'
  if(e.type==='overlap')return t+' 周期重叠，已隔离读数 '+format(e.held)
  if(e.type==='stale')return t+' 历史读数已变化，旧确认已停用'
@@ -548,7 +549,7 @@ function render(){
  el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')
  draw()
  renderHistory()
- el('status').textContent=active?'用量快照 '+time(active.stamp*1000):time(now).slice(-5)+' 更新'
+ el('status').textContent=data.pendingFull?'重置后待同步':active?'用量快照 '+time(active.stamp*1000):time(now).slice(-5)+' 更新'
  el('board').hidden=el('tools').hidden=false
 }
 async function downloads(){
