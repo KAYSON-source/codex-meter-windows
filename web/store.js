@@ -1,3 +1,4 @@
+import {weeklyTable,weeklySamples,saveWeekly} from './weekly.js'
 import {analysisTables,latestReview,saveReview,applyReview} from './analysis.js'
 import {photoDevices,tagPhoto,photoTables,storePhoto,loadPhoto} from './photos.js'
 import {sameWindow} from './resets.js'
@@ -25,6 +26,7 @@ export class UploadLog extends DurableObject {
   sql.exec('CREATE TABLE IF NOT EXISTS reset_decisions(id TEXT PRIMARY KEY,at INTEGER,amount REAL)')
   photoTables(sql)
   analysisTables(sql)
+  weeklyTable(sql)
   init(sql)
   sql.exec('CREATE TABLE IF NOT EXISTS secondary(slot INTEGER PRIMARY KEY,meta TEXT NOT NULL)')
   sql.exec('CREATE TABLE IF NOT EXISTS before_dual AS SELECT * FROM state')
@@ -199,19 +201,22 @@ export class UploadLog extends DurableObject {
   const now=Date.now()
   return this.ctx.storage.transactionSync(()=>{
    const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
-   const totals=ledger(devices,now,start,config,this.sql,end,decisions)
+   const totals=ledger(devices,now,start,config,this.sql,end,decisions,weeklySamples(this.sql))
    calibrate(this.sql,totals,now,start,end)
    applyReview(totals,latestReview(this.sql,totals.billing.from))
    const changes=this.sql.exec('SELECT * FROM revisions ORDER BY at DESC LIMIT 10').toArray()
    return {...totals,sources,history,requests,config,now,changes}
   })
  }
+ recordWeekly(input){
+  return this.ctx.storage.transactionSync(()=>saveWeekly(this.sql,input,Date.now()))
+ }
  async reviewPhotos(input){
   const {devices,config}=await this.report()
   return this.ctx.storage.transactionSync(()=>{
    const now=Date.now()
    const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
-   const totals=ledger(devices,now,'2026-12-17',config,null,'2099-12-31',decisions)
+   const totals=ledger(devices,now,'2026-12-17',config,null,'2099-12-31',decisions,weeklySamples(this.sql))
    return saveReview(this.sql,totals,input,now)
   })
  }
@@ -221,7 +226,7 @@ export class UploadLog extends DurableObject {
    const now=Date.now(),id=['full',date,stamp,reset].join('/')
    const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
    if(decisions.some(d=>d.id===id))return {duplicate:true}
-   const totals=ledger(devices,now,'2026-12-17',config,null,'2099-12-31',decisions)
+   const totals=ledger(devices,now,'2026-12-17',config,null,'2099-12-31',decisions,weeklySamples(this.sql))
    const a=totals.active
    const noon=Date.parse(date+'T12:00:00+09:00')/1000
    if(!a||stamp!==a.stamp||reset!==a.reset||used!==a.used||!(used>0&&used<=100)||
@@ -237,7 +242,7 @@ export class UploadLog extends DurableObject {
   const {devices,config}=await this.report()
   return this.ctx.storage.transactionSync(()=>{
    const decisions=this.sql.exec('SELECT * FROM reset_decisions').toArray()
-   const current=ledger(devices,Date.now(),'2026-12-17',config,null,'2099-12-31',decisions).resets.find(x=>x.id===id)
+   const current=ledger(devices,Date.now(),'2026-12-17',config,null,'2099-12-31',decisions,weeklySamples(this.sql)).resets.find(x=>x.id===id)
    if(!current||current.amount!==expected||(current.type==='full'&&amount!==null))return false
    if(amount===null)this.sql.exec('DELETE FROM reset_decisions WHERE id=?',id)
    else{

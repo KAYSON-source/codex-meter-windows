@@ -549,7 +549,7 @@ function render(){
  el('range').textContent=status+(cutoff?' · 共同同步至 '+time(cutoff*1000):'')
  draw()
  renderHistory()
- el('status').textContent=data.pendingFull?'重置后待同步':active?'用量快照 '+time(active.stamp*1000):time(now).slice(-5)+' 更新'
+ el('status').textContent=data.pendingFull?'重置后待同步':active?(data.officialSnapshot?'官方快照 ':'用量快照 ')+time(active.stamp*1000):time(now).slice(-5)+' 更新'
  el('board').hidden=el('tools').hidden=false
 }
 async function downloads(){

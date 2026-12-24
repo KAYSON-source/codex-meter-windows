@@ -27,7 +27,7 @@ export default {async fetch(req,env,ctx){
   if(!await verifyReview(req,env,body))return reply({},403)
   let input
   try{input=JSON.parse(body)}catch{return reply({},400)}
-  const result=await log().reviewPhotos(input)
+  const result=input?.action==='weekly-snapshot'?await log().recordWeekly(input):await log().reviewPhotos(input)
   return result?reply(result):reply({},409)
  }
  if(path==='/api/photos'||path.startsWith('/api/photos/')){

@@ -30,3 +30,9 @@
 每次受托分析后同步更新本周和账期，再读取首页核对。原图上传本身不改用量。按成员、设备、会话和重置周期核对重叠，重复截图只取一次，同一会话累计值只取最新可比值。只计可归属的部分，未知用 null。保留已核实的历史周期，跨期不明的部分不要直接累加。周和账期覆盖相同日期时各自独立计算。首页和报告直接显示累计周额度，仅预算提醒按实时预算折算。
 
 管理员用 POST /api/photo-review 写入完整快照。cycle、reset、weekFrom、expected 分别取 /api/report 的 billing.from、active.reset、weekFrom、photoReview.revision（首次为 0）。week 和 billing 各按成员顺序提供三个累计数，单位为周额度百分点的百分之一。sources 按相同顺序列出本次汇总引用的原图 ID 数组。请求签名见 auth.js 的 verifyReview，密钥只在管理端使用。重复提交不增加版本，冲突先重读。报告中的 photoReview 保留最近一次分析依据，periods.week.reviewed 和 periods.billing.reviewed 表示实际采用情况。切勿再叠加日志估算或旧截图差值。
+
+## 分析时同步官方周额度
+
+每次用户要求统计或分析用量时，先用 Codex 应用的 get_usage_limits 读取当前账号的 Codex 周窗口（10080 分钟），核对周期后同步，再处理截图。没有新截图时也同步。读不到有效值时保留旧数据并提示快照时间。不要发送账户编号或凭据。沿用 /api/photo-review 的管理员签名，提交 action 为 weekly-snapshot，stamp 是采集时的 Unix 秒，reset 是 resetsAt，used 是原始 usedPercent。只发这四个字段。回读 /api/report 核对 active、periods.billing、resets 和成员数值。若超时先查记录。
+
+官方快照和设备快照按同一时间线合并，使用同一轮内累计读数的增量。不要把官方读数再加到设备合计上，或按成员分摊。快照不改变个人设备同步状态。新一轮或额外恢复遵循原有重置核对逻辑。

@@ -77,10 +77,12 @@ function allocate(group,complete,cutoff,now,sql){
  }
  return [...days.values()]
 }
-export function ledger(input,now,start='2026-12-17',config={shares:null,start:17},sql=null,end='2099-12-31',decisions=[]){
+export function ledger(input,now,start='2026-12-17',config={shares:null,start:17},sql=null,end='2099-12-31',decisions=[],weekly=[]){
  const today=day(now/1000),month=today.slice(0,8)+'01',billing=cycle(today,config.start)
  const latest=input.filter(Boolean).sort((a,b)=>b.stamp-a.stamp)[0]
- let active=latest?.reset>now/1000?latest:null
+ const sample=weekly.at(-1)
+ const current=sample&&(!latest||sample.stamp>=latest.stamp)?sample:latest
+ let active=current?.reset>now/1000?current:null
  const devices=input.map(d=>d&&d.plan===latest.plan?d:null)
  const count=devices.filter(Boolean).length
  const complete=count===3&&devices.every(d=>!d.partial)&&new Set(devices.map(d=>d.version)).size===1
@@ -90,16 +92,20 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  const periods={today:summary(),yesterday:summary(),week:summary(),month:summary(),billing:summary(),custom:summary()}
  const daily={}
  const targets=(date,week)=>[daily[date]??=summary(),...(date===today?[periods.today]:[]),...(date===shift(today,-1)?[periods.yesterday]:[]),...(week?[periods.week]:[]),...(date>=month?[periods.month]:[]),...(date>=billing.from?[periods.billing]:[]),...(date>=start&&date<=end?[periods.custom]:[])]
- devices.forEach((d,i)=>d?.bins.forEach(b=>{
+ function observe(b,i,step){
   let g=groups.find(g=>sameWindow(g.reset,b.r))
   if(!g){g={reset:b.r,bins:new Map(),week:!!active&&sameWindow(active.reset,b.r)};groups.push(g)}
-  if(!g.bins.has(b.t))g.bins.set(b.t,{t:b.t,lo:b.l,first:b.f??b.t,hi:0,members:[],last:0,units:trio(),unknown:false,step:d.version===8?300:1800})
+  if(!g.bins.has(b.t))g.bins.set(b.t,{t:b.t,lo:b.l,first:b.f??b.t,hi:0,members:[],last:0,units:trio(),unknown:false,step})
   const a=g.bins.get(b.t)
   if((b.f??b.t)<a.first){a.lo=b.l;a.first=b.f??b.t}
   else if((b.f??b.t)===a.first)a.lo=Math.min(a.lo,b.l)
-  a.members.push(i+1);a.last=Math.max(a.last,b.a??b.t)
-  a.hi=Math.max(a.hi,b.h);a.units[i]+=b.w;a.unknown||=b.u
- }))
+  if(i!==null){a.members.push(i+1);a.units[i]+=b.w;a.unknown||=b.u}
+  a.last=Math.max(a.last,b.a??b.t)
+  a.hi=Math.max(a.hi,b.h)
+ }
+ devices.forEach((d,i)=>d?.bins.forEach(b=>observe(b,i,d.version===8?300:1800)))
+ // Merge on the same five-minute timeline before reset detection or allocation.
+ for(const s of weekly)observe({t:Math.floor(s.stamp/300)*300,f:s.stamp,a:s.stamp,r:s.reset,l:s.used,h:s.used},null,300)
  if(sql){
   const revision=rules.at(-1).version+'/windows2'
   const [old]=sql.exec("SELECT v FROM settings WHERE k='rules'")
@@ -152,6 +158,6 @@ export function ledger(input,now,start='2026-12-17',config={shares:null,start:17
  const out=devices.map((d,i)=>({w:w.parts[i],m:m.parts[i]==null?null:m.parts[i]*m.factor,week:d?w.work[i]:null,month:d?m.work[i]:null,weekCredits:d?w.credits[i]:null,monthCredits:d?m.credits[i]:null,partial:d?.partial,at:d?.at}))
  const status=count+' / 3 人有数据 · '+(!complete?'个人工作量独立统计，等待三人完整同版数据':!w.windows?'等待更多可核对时段':'已核对 '+w.windows+' 个时段')
  const series=Array.from({length:14},(_,i)=>shift(today,i-13)).map(date=>({date,values:trend.get(date)??null}))
- return {resets,windows,weekFrom,pendingFull,periods,daily,billing,series,rule:rules.at(-1).version,out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
+ return {officialSnapshot:!!active&&active===sample,resets,windows,weekFrom,pendingFull,periods,daily,billing,series,rule:rules.at(-1).version,out,status,active:active?{reset:active.reset,used:active.used,stamp:active.stamp}:null,
  unassigned:{w:w.left,m:m.left==null?null:m.left*m.factor},accountWeek:w.gain,accountMonth:m.gain==null?null:m.gain*m.factor,cutoff}
 }
