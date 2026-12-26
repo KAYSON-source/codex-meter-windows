@@ -2,19 +2,22 @@
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登录 · Codex Meter</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#163934;font:16px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
-main{width:min(370px,88%);margin:clamp(60px,20vh,200px) auto}
-b{font-size:19px}i{background:#174f45;color:#a5e6b9;padding:6px 9px;border-radius:9px;font:bold 17px monospace;margin-right:10px}
-h1{margin:32px 0 18px;font-size:28px}label{font-size:14px;color:#526c66}
-input,button{display:block;width:100%;padding:13px 16px;border-radius:10px;font:inherit}
-input{border:1px solid #a5bcb4;margin:6px 0 18px}input:focus{outline:2px solid #15765a}
-button{background:#145848;color:white;border:0;cursor:pointer}button:disabled{opacity:.6}p{color:#993a22;font-size:14px}
+*{box-sizing:border-box}
+body{color-scheme:dark;min-height:100vh;min-height:100svh;display:grid;place-items:center;margin:0;background:radial-gradient(ellipse at 50% 20%,#13232b,transparent 58%),#0b0f15;color:#edf3fa;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:min(394px,90%);padding:clamp(24px,7vw,38px);border:1px solid #293844;border-radius:20px;background:linear-gradient(135deg,#17232c,#131922 55%);box-shadow:0 30px 80px #0003}
+.brand{font-size:21px;display:flex;align-items:center;gap:10px;letter-spacing:-.6px}
+svg{color:#65e2d7}
+.meter{height:16px;margin:25px 0 30px;background:linear-gradient(90deg,#65e2d7,#9cafff 60%,#33404f 60%);mask:repeating-linear-gradient(90deg,black 0 calc(2.5% - 2px),transparent 0 2.5%)}
+label{font-size:14px;color:#bac6d4}
+input,button{display:block;width:100%;padding:12px 14px;border-radius:10px;font:inherit}
+input{background:#0c1119;border:1px solid #354350;margin:8px 0 18px}input:focus{outline:2px solid #65e2d7;outline-offset:1px}
+button{background:#65e2d7;color:#06191a;border:0;cursor:pointer;font-weight:600}button:hover{background:#93f3e6}button:disabled{opacity:.6}p{color:#ffaca1;font-size:14px;margin-bottom:0}p:empty{display:none}
 </style>
-<main><b><i>&gt;_</i>Codex Meter</b>
-<h1>三人用量</h1>
+<main><b class="brand"><svg width="34" height="32" viewBox="0 0 34 32" aria-hidden="true" fill="currentColor"><path d="M0 26 4 14h7L7 26Z" opacity=".55"/><path d="M10 26 16 8h7L17 26Z" opacity=".8"/><path d="M20 26 28 2h6l-8 24Z"/></svg>Codex Meter</b>
+<div class="meter" aria-hidden="true"></div>
 <form method="post"><label for="password">访问密码</label>
 <input id="password" type="password" autocomplete="current-password" required maxlength="128" autofocus>
-<button>进入</button><p role="alert"></p></form></main>
+<button>进入用量看板</button><p role="alert"></p></form></main>
 <script>
 const form=document.querySelector('form'),field=document.querySelector('input'),button=document.querySelector('button'),error=document.querySelector('p')
 const localDevice=location.hash.match(/^#device-([a-f0-9]{8})$/)?.[1]

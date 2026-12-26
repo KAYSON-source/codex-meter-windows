@@ -1,20 +1,32 @@
 <style>
-#intake{padding:14px 20px}
-#intake p{margin:8px 0 0}#intake button:disabled{opacity:.52;cursor:default}
-#intake .actions,#members{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-#members button{border-radius:20px;padding:6px 17px}
-#members button[aria-pressed=true]{background:#dcf4e7;color:#145545;border-color:#17835e;font-weight:600}
-#intake .primary{background:#14634f;color:white;border-color:#14634f}
-#intake .primary:hover{background:#104436}
-#intake [role=status]{color:#096149;font-weight:600;overflow-wrap:anywhere}
+#intake{padding:15px var(--pad)}
+#intake p{margin:8px 0 0}
+#intake .actions,#members,#intake button{display:flex;align-items:center;gap:8px}
+#intake button{justify-content:center;min-height:38px}
+#members{gap:4px}#members span{font-size:14px;color:var(--muted);margin-right:8px}
+#members button{--dot:var(--mint);padding:6px 12px;background:none;border-color:transparent;color:#cdd8e5}
+#members button:nth-of-type(2){--dot:var(--blue)}
+#members button:nth-of-type(3){--dot:var(--peach)}
+#members button:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--dot)}
+#members button:hover{background:var(--subtle)}
+#members button[aria-pressed=true]{background:color-mix(in srgb,var(--dot) 10%,var(--panel));color:var(--dot);border-color:color-mix(in srgb,var(--dot) 45%,var(--panel))}
+#intake .primary{background:var(--mint);color:#06191a;border-color:transparent}
+#intake .primary:hover:not(:disabled){background:#97f4eb}
+#intake .primary:disabled{background:#244144;color:#9fcdca}
+#intake [role=status]{color:var(--mint);overflow-wrap:anywhere}
 #intake textarea{width:100%;margin-top:10px}
-@media(max-width:690px){#intake{padding:14px}#intake>.line{display:grid;grid-template-columns:1fr}#members button{padding:6px 12px}#intake>.line>.actions{margin:0}#intake>.line>.actions button{flex:1}#readings>div{grid-template-columns:19px minmax(0,1fr) 75px 14px}}
-#members span{font-size:14px;color:var(--muted);margin-right:4px}#intake #notice:empty{display:none}#intake #notice{font-size:13px}#members button{font-size:14px}#copyAI:disabled{opacity:.72!important}@media(max-width:690px){#members button{flex:1;padding:6px}.actions button{white-space:nowrap}}
+@media(max-width:760px){
+ #intake{padding:12px var(--pad)}
+ #intake>.line{display:grid;grid-template-columns:1fr}
+ #members button{flex:1;padding:5px;gap:5px;font-size:13px;min-height:34px}
+ #members span{margin-right:0;font-size:13px}
+ #intake .actions button{flex:1;padding:7px 3px;font-size:13px}
+}
 </style>
 <div id="intake">
 <div class="line">
 <div id="members" role="group" aria-label="选择本人"><span>我是</span></div>
-<div class="actions"><button class="primary" id="copyAI" disabled>复制提示词</button><button id="openPhotos" aria-controls="photos" aria-expanded="false">上传截图</button></div>
+<div class="actions"><button class="primary" id="copyAI" disabled><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v4H8zM7 6H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2M8 12h8M8 16h5"/></svg>复制提示词</button><button id="openPhotos" aria-controls="photos" aria-expanded="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-5 5 5-5 5 5M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg><span>上传截图</span></button></div>
 </div>
 <textarea id="manualCopy" readonly hidden rows="4" aria-label="手动复制提示词"></textarea>
 <p role="status" id="notice"></p>
